@@ -9,4 +9,5 @@ display_name = "名匠手作"
 category = &"art"
 quality = 5
 value = 32
+size = Vector2i(2, 2)
 rarity = 2

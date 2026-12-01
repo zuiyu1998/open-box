@@ -9,4 +9,5 @@ display_name = "奇点回路"
 category = &"electronic"
 quality = 6
 value = 64
+size = Vector2i(3, 3)
 rarity = 1

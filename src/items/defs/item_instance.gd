@@ -25,6 +25,9 @@ extends Resource
 ## 该玩家开出的第 N 个此物品；**0 = 非开盒来源**（转化 / 返还 / 解锁 / 迁移）。
 ## 编号不复用、不回收；计数器持久、只增不减（§5.6）。
 @export var serial: int = 0
+## ★ v0.85：**这件物品放在哪个仓库**（1 = 初始仓库；租用后新增 2..N）。
+## 旧存档缺这个键 ⇒ 读档时填 1（= 一号仓），**不需要迁移工具**。
+@export var warehouse_id: int = 1
 
 ## ★ v0.36（B2）：**`location` 已移出本类**——位置不再随实例走，改由 `WarehouseService.locations`
 ## 维护（`instance_id -> location` 映射）。本类只保留"实例是什么、何时入库、从哪来、第几个"，
@@ -41,6 +44,7 @@ func to_dict() -> Dictionary:
 		"acquired_at": acquired_at,
 		"source": source.duplicate(true),
 		"serial": serial,
+		"warehouse_id": warehouse_id,
 	}
 
 
@@ -52,6 +56,8 @@ static func from_dict(d: Dictionary) -> ItemInstance:
 	var src = d.get("source", {})
 	inst.source = normalize_source(src) if src is Dictionary else {}
 	inst.serial = int(d.get("serial", 0))
+	# ★ v0.85：旧存档没有这个键 ⇒ 一律归入 1 号仓（无需迁移工具）
+	inst.warehouse_id = maxi(int(d.get("warehouse_id", 1)), 1)
 	return inst
 
 

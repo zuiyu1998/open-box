@@ -9,4 +9,5 @@ display_name = "动力核心"
 category = &"energy"
 quality = 4
 value = 16
+size = Vector2i(2, 2)
 rarity = 5

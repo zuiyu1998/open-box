@@ -9,4 +9,5 @@ display_name = "量子芯片"
 category = &"electronic"
 quality = 5
 value = 32
+size = Vector2i(3, 3)
 rarity = 2

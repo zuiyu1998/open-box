@@ -9,3 +9,4 @@ display_name = "铜制水壶"
 category = &"home"
 quality = 3
 value = 8
+size = Vector2i(2, 3)

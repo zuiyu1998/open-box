@@ -29,6 +29,43 @@ func bind(s: GameState) -> void:
 	state = s
 
 
+## ★ v0.85：当前查看的仓库号（1 起）。切仓只改这个值，不动数据。
+var selected_warehouse: int = 1
+
+
+## ★ v0.85：左栏索引——`[{id, label, used, capacity, current}]`
+func _warehouses_block() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for wid in range(1, maxi(ItemService.warehouses_rented, 1) + 1):
+		var used := ItemService.used_in(wid)
+		out.append({
+			"id": wid,
+			"label": "仓库 %d" % wid,
+			"used": used,
+			"capacity": ItemService.warehouse_capacity,
+			"current": wid == selected_warehouse,
+			"text": "仓库 %d　%d / %d" % [wid, used, ItemService.warehouse_capacity],
+		})
+	return out
+
+
+## ★ v0.85：租用信息——下一间价格 / 能不能租 / 已租几间。
+func _rent_block() -> Dictionary:
+	var can := WarehouseService.can_rent()
+	var rented := maxi(ItemService.warehouses_rented, 1)
+	var max_wh := WarehouseService.MAX_WAREHOUSES
+	return {
+		"rented": rented,
+		"max": max_wh,
+		"cost": int(can.get("cost", 0)),
+		"can": can["ok"] == true,
+		"reason": String(can.get("reason", "")),
+		"info": ("已租 %d / %d 间 · 每间 %d 格" % [rented, max_wh, ItemService.warehouse_capacity])
+			if rented < max_wh
+			else ("已租满 %d 间（每间 %d 格）" % [max_wh, ItemService.warehouse_capacity]),
+	}
+
+
 ## 只读快照：View 唯一的数据来源。
 func snapshot() -> Dictionary:
 	var u := ItemService.warehouse_usage()
@@ -45,6 +82,10 @@ func snapshot() -> Dictionary:
 		"items": items_text(),
 		"boxes": boxes,
 		"grid": grid(),
+		# ★ v0.85：左栏仓库索引 + 右栏只画选中的那一间
+		"warehouses": _warehouses_block(),
+		"warehouse_id": selected_warehouse,
+		"rent": _rent_block(),
 	}
 
 
@@ -81,7 +122,9 @@ func items_text() -> String:
 ## 仓库侧一定落在 `capacity` 之内（容量记账保证 `Σ 格数 <= capacity`）；
 ## **邮件侧不计入容量**，因此允许越过 `capacity` 继续往后排（它本来就不占仓库空间）。
 func grid() -> Dictionary:
+	# ★ v0.85：**只画选中的那一间**——格子数 = 单间容量，物品/盒子按 `warehouse_id` 过滤
 	var capacity := maxi(ItemService.warehouse_capacity, 1)
+	var wid := maxi(selected_warehouse, 1)
 	# ★ v0.37：**列数固定 12**（用户裁决）——不再按容量/物品宽度自适应。
 	var columns := GRID_COLUMNS
 	# 占位表按行主序展开：`index = row * columns + col`；按需扩容（邮件侧会越过 capacity）
@@ -95,15 +138,18 @@ func grid() -> Dictionary:
 	var wh_items: Array = []
 	var mail_items: Array = []
 	for inst in ItemService.instances:
-		if WarehouseService.is_warehouse(inst.instance_id):
+		if not WarehouseService.is_warehouse(inst.instance_id):
+			mail_items.append(inst)          # 邮件是跨仓的"待领取区"，始终显示
+			continue
+		if int(inst.warehouse_id) == wid:
 			wh_items.append(inst)
-		else:
-			mail_items.append(inst)
 
 	var wh_boxes: Array = []
 	var mail_boxes: Array = []
 	if state != null:
-		wh_boxes = state.boxes_in(ItemConstants.LOC_WAREHOUSE)
+		for b in state.boxes_in(ItemConstants.LOC_WAREHOUSE):
+			if int(b.warehouse_id) == wid:
+				wh_boxes.append(b)
 		mail_boxes = state.boxes_in(ItemConstants.LOC_MAIL)
 
 	for inst in wh_items:
@@ -122,7 +168,7 @@ func grid() -> Dictionary:
 		"capacity": capacity,
 		"columns": columns,
 		"rows": rows,
-		"placed": placed,
+		"placed": placed,   # ★ v0.85：已按 `selected_warehouse` 过滤
 		"unplaced": unplaced,
 	}
 

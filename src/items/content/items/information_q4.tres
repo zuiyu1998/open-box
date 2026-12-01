@@ -9,4 +9,5 @@ display_name = "加密档案"
 category = &"information"
 quality = 4
 value = 16
+size = Vector2i(1, 2)
 rarity = 5

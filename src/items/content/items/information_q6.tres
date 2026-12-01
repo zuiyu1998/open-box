@@ -9,4 +9,5 @@ display_name = "失落典籍"
 category = &"information"
 quality = 6
 value = 64
+size = Vector2i(1, 2)
 rarity = 1

@@ -9,4 +9,5 @@ display_name = "油画原作"
 category = &"art"
 quality = 4
 value = 16
+size = Vector2i(2, 2)
 rarity = 5

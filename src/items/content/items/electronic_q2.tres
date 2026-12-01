@@ -9,4 +9,5 @@ display_name = "二极管"
 category = &"electronic"
 quality = 2
 value = 4
+size = Vector2i(3, 3)
 rarity = 30

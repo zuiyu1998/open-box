@@ -9,4 +9,5 @@ display_name = "退烧药片"
 category = &"medical"
 quality = 2
 value = 4
+size = Vector2i(1, 2)
 rarity = 30

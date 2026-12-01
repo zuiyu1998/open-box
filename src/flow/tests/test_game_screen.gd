@@ -285,6 +285,47 @@ func _test_warehouse_page() -> void:
 	ok(String(s2["items"]).find("家居物品") >= 0, "物品聚合按类别分组（%s）" % s2["items"])
 	ok(String(s2["items"]).find("白×1") >= 0, "同一行的档位计数（%s）" % s2["items"])
 
+	# ★ v0.85：**左栏 = 仓库索引 + 租用；右栏 = 选中仓库的物品**
+	print("— ★ v0.85 仓库页：左栏索引 / 租用，右栏物品")
+	var left: Node = wh.get_node("Columns/Left")
+	var right: Node = wh.get_node("Columns/Right")
+	ok(left.get_node_or_null("IndexList") != null, "左栏有仓库索引")
+	ok(left.get_node_or_null("RentButton") != null, "左栏有租用按钮")
+	ok(right.get_node_or_null("Scroll/Grid") != null, "右栏是物品网格")
+	var idx: VBoxContainer = left.get_node("IndexList")
+	eq(idx.get_child_count(), 1, "开局 1 间仓库 ⇒ 1 个索引项")
+	eq((idx.get_child(0) as Button).disabled, true, "当前那间置灰（已选中）")
+	ok((left.get_node("RentButton") as Button).text.find("5000") >= 0,
+		"租用按钮写明价格（%s）" % (left.get_node("RentButton") as Button).text)
+
+	# 点"租用" ⇒ 金币扣掉、索引多一项、自动切到新仓
+	ItemService.grant_currency(ItemConstants.CURRENCY_GOLD, 5000, ItemConstants.CURRENCY_SOURCE_INIT)
+	scr.refresh()
+	await get_tree().process_frame
+	var g0 := ItemService.currency_balance(ItemConstants.CURRENCY_GOLD)
+	(left.get_node("RentButton") as Button).pressed.emit()
+	await get_tree().process_frame
+	eq(ItemService.warehouses_rented, 2, "点一次 ⇒ 2 间")
+	eq(ItemService.currency_balance(ItemConstants.CURRENCY_GOLD), g0 - 5000, "扣 5000 金币")
+	eq(idx.get_child_count(), 2, "索引变成 2 项")
+	eq((idx.get_child(1) as Button).disabled, true, "自动切到新仓（新项置灰）")
+	ok((left.get_node("RentButton") as Button).text.find("15000") >= 0,
+		"下一间价格抬到 15000（%s）" % (left.get_node("RentButton") as Button).text)
+
+	# 右栏只画选中的那一间：新仓是空的
+	var s3: Dictionary = wh.get_node("Controller").snapshot()
+	eq((s3["grid"]["placed"] as Array).size(), 0, "新仓里没有物品（切仓生效）")
+	# 切回 1 号仓 ⇒ 又能看到那件家居
+	(idx.get_child(0) as Button).pressed.emit()
+	await get_tree().process_frame
+	var s4: Dictionary = wh.get_node("Controller").snapshot()
+	ok((s4["grid"]["placed"] as Array).size() >= 1, "切回 1 号仓能看到物品")
+	# 复原：后面的用例假设只有 1 间仓库（否则"仓库满"那组会被多出来的空间破坏）
+	ItemService.warehouses_rented = 1
+	WarehouseService.box_used_by.clear()
+	WarehouseService.reset_box_usage()
+	scr.refresh()
+	await get_tree().process_frame
 	# ★ v0.37：网格真的接进了页面（模型算得出 ≠ 页面画得出）
 	var gv = wh.grid_view()
 	ok(gv != null, "仓库页有网格控件（Scroll/Grid）")

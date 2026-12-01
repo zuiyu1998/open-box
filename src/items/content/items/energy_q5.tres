@@ -9,4 +9,5 @@ display_name = "高能电池组"
 category = &"energy"
 quality = 5
 value = 32
+size = Vector2i(2, 2)
 rarity = 2

@@ -9,4 +9,5 @@ display_name = "手摇发电机"
 category = &"energy"
 quality = 2
 value = 4
+size = Vector2i(2, 2)
 rarity = 30

@@ -14,7 +14,24 @@ var model: WarehouseModel = WarehouseModel.new()
 func _ready() -> void:
 	if model.state == null:
 		model.bind(GameSession.state)
+	# ★ v0.85：左栏切仓 / 租用
+	view.warehouse_selected.connect(_on_warehouse_selected)
+	view.rent_requested.connect(_on_rent)
 	call_deferred("refresh")
+
+
+## 左栏点了另一间仓库：只改"看哪一间"，不动数据。
+func _on_warehouse_selected(id: int) -> void:
+	model.selected_warehouse = maxi(id, 1)
+	refresh()
+
+
+## 租一间新仓库：扣金币 → 间数 +1 → 自动切到新仓。
+func _on_rent() -> void:
+	var r := WarehouseService.rent()
+	if r["ok"]:
+		model.selected_warehouse = int(r.get("warehouses", model.selected_warehouse))
+	refresh()
 
 
 func bind_state(s: GameState) -> void:

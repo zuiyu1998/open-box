@@ -19,7 +19,18 @@ signal currency_changed(kind: StringName, balance: int)
 
 ## 仓库容量（**抽象单位**，不是"格数"）。数值归核心 D16 / 02 §11 M7，切片实测。
 ## 必须 >= 1（§5.9）：容量 0 会让一切被动产出进邮件、一切主动操作被拒，游戏当场不可玩。
-var warehouse_capacity: int = 1000
+## ★ v0.85：**每个仓库的固定容量**（12 列 × 84 行 = 1008 格）。租用只是"多一间"，不改单间容量。
+const WAREHOUSE_CAPACITY := 1008
+
+## ★ v0.85：**已租用的仓库数量**（1 = 只开了初始那间；2..N 是花钱租的）。
+var warehouses_rented: int = 1
+
+## 单间容量（保留旧字段名，语义变成"**每间**容量"）。
+var warehouse_capacity: int = WAREHOUSE_CAPACITY
+
+## ★ v0.85：总容量 = 间数 × 单间容量。
+func total_capacity() -> int:
+	return warehouse_capacity * maxi(warehouses_rented, 1)
 
 ## **唯一事实来源**：现存实例（顺序 = 入库顺序；**含邮件实例**）。
 var instances: Array[ItemInstance] = []
@@ -138,8 +149,37 @@ func _move(inst: ItemInstance, to_loc: StringName) -> void:
 
 
 ## ★ v0.35（W1-a）：盲盒占位已迁到 `WarehouseService`，容量判定读它的 `box_used`。
+## ★ v0.85：**多仓库**——只要**任意一间**装得下，就算放得进仓库。
 func _fits(size: int) -> bool:
-	return warehouse_used + WarehouseService.box_used + size <= warehouse_capacity
+	return first_warehouse_with_room(size) > 0
+
+
+## ★ v0.85：某一间仓库的已用格数（物品 Σ `size` + 该间里的盒子数）。
+func used_in(wid: int) -> int:
+	var used := 0
+	for inst in instances:
+		if inst.warehouse_id != wid:
+			continue
+		# ★ v0.85：**邮件里的物品不占仓库**（否则"领取"永远判成放不下）
+		if not WarehouseService.is_warehouse(inst.instance_id):
+			continue
+		var d := ItemCatalog.get_def(inst.item_id)
+		if d != null:
+			used += d.cells()
+	return used + WarehouseService.box_used_in(wid)
+
+
+## ★ v0.85：这一间还装得下这件东西吗。
+func fits_in(wid: int, size: int) -> bool:
+	return used_in(wid) + size <= warehouse_capacity
+
+
+## ★ v0.85：第一间装得下的仓库号（1 起）；都装不下 ⇒ 0。
+func first_warehouse_with_room(size: int) -> int:
+	for wid in range(1, maxi(warehouses_rented, 1) + 1):
+		if fits_in(wid, size):
+			return wid
+	return 0
 
 
 ## §5.5 挑选顺序：( quality 升序 , acquired_at 升序 , instance_id 字典序 )
@@ -242,6 +282,8 @@ func grant(
 		return null  # 主动操作：拒绝整个操作，状态完全不变
 
 	var loc := ItemConstants.LOC_WAREHOUSE if fits else ItemConstants.LOC_MAIL
+	# ★ v0.85：落位 = **第一间装得下的仓库**（都装不下 ⇒ 邮件）
+	var wh_id := first_warehouse_with_room(def.cells()) if fits else 0
 	var new_id := instance_id if instance_id != "" else IUuid.v4()
 
 	var inst := ItemInstance.new()
@@ -250,6 +292,7 @@ func grant(
 	inst.acquired_at = int(Time.get_unix_time_from_system())
 	inst.source = source.duplicate(true)
 	inst.serial = _allocate_serial(item_id, kind)
+	inst.warehouse_id = wh_id if wh_id > 0 else 1
 	# ★ B3：位置写入归 12（`inst.location` 已随 B2 删除）
 	WarehouseService.set_location(new_id, loc)
 
@@ -718,11 +761,13 @@ func count(
 ## **04/05/06/08 一律只读它，不得自己求和。**
 ## ★ v0.35（W1-a）：盲盒占位已迁到 `WarehouseService.box_used`，此处**只读**它。
 func warehouse_usage() -> Dictionary:
+	# ★ v0.85：口径 = **所有仓库合计**（`used` 含盒子；`capacity` = 间数 × 单间容量）
 	var used := warehouse_used + WarehouseService.box_used
+	var cap := total_capacity()
 	var ratio := 0.0
-	if warehouse_capacity > 0:
-		ratio = float(used) / float(warehouse_capacity)
-	return {"used": used, "capacity": warehouse_capacity, "ratio": ratio}
+	if cap > 0:
+		ratio = float(used) / float(cap)
+	return {"used": used, "capacity": cap, "ratio": ratio}
 
 
 ## 邮件位置的实例，按 (acquired_at 升序, instance_id 字典序)（§5.5 同序）。
@@ -871,6 +916,7 @@ func to_save_dict() -> Dictionary:
 		"instances": arr,
 		"locations": WarehouseService.locations_to_dict(),  # ★ B4：位置段归 12
 		"warehouse_capacity": warehouse_capacity,
+		"warehouses_rented": warehouses_rented,   # ★ v0.85：已租用的仓库间数
 		"serial_counters": serial_counters.duplicate(),
 		"total_granted": total_granted,
 		"total_consumed": total_consumed,
@@ -892,7 +938,8 @@ func from_save_dict(d: Dictionary) -> void:
 	var locs = d.get("locations", {})
 	if locs is Dictionary:
 		WarehouseService.locations_from_dict(locs)
-	warehouse_capacity = int(d.get("warehouse_capacity", 1000))
+	warehouse_capacity = int(d.get("warehouse_capacity", WAREHOUSE_CAPACITY))
+	warehouses_rented = maxi(int(d.get("warehouses_rented", 1)), 1)
 	var sc = d.get("serial_counters", {})
 	serial_counters = {}
 	if sc is Dictionary:

@@ -421,3 +421,60 @@ func _test_grid_is_deterministic() -> void:
 					overlap = true
 				seen[key] = true
 	ok(not overlap, "块之间没有重叠")
+
+## ★ v0.85：**仓库租用**——免费 1 间、价格递增、金币不足/租满各自拒绝、物品真的分仓。
+func _test_rental() -> void:
+	print("— ★ v0.85 仓库租用与分仓")
+	_reset(1008)
+	ItemService.grant_currency(ItemConstants.CURRENCY_GOLD, 200000, ItemConstants.CURRENCY_SOURCE_INIT)
+	eq(ItemService.warehouses_rented, 1, "开局只有 1 间")
+	eq(ItemService.total_capacity(), 1008, "总容量 = 1 × 1008")
+	eq(WarehouseService.next_rent_cost(), 5000, "第 2 间 = 5000")
+
+	var gold0 := ItemService.currency_balance(ItemConstants.CURRENCY_GOLD)
+	var r := WarehouseService.rent()
+	ok(r["ok"], "租第 2 间成功")
+	eq(ItemService.warehouses_rented, 2, "间数 = 2")
+	eq(ItemService.currency_balance(ItemConstants.CURRENCY_GOLD), gold0 - 5000, "正好扣 5000")
+	eq(ItemService.total_capacity(), 2016, "总容量翻倍")
+	eq(WarehouseService.next_rent_cost(), 15000, "第 3 间 = 15000（递增）")
+
+	# 物品真的进第 2 间：把 1 号仓塞满后再发
+	ItemService.warehouse_capacity = 3
+	for i in 3:
+		ItemService.grant(&"information_q1", {"kind": ItemConstants.KIND_UNLOCK})
+	eq(ItemService.used_in(1), 5, "1 号仓已占 5 格（1×2 × 3 件，超过临时容量 3）")
+	var inst := ItemService.grant(&"information_q1", {"kind": ItemConstants.KIND_UNLOCK})
+	ok(inst != null, "还能发")
+	eq(inst.warehouse_id, 2, "**1 号仓满了 ⇒ 落进 2 号仓**")
+	eq(ItemService.used_in(2), 2, "2 号仓占 2 格")
+	ItemService.warehouse_capacity = 1008
+
+	# 金币不足
+	var bal := ItemService.currency_balance(ItemConstants.CURRENCY_GOLD)
+	if bal > 0:
+		ItemService.transact([{"op": ItemConstants.OP_CURRENCY, "kind": ItemConstants.CURRENCY_GOLD, "delta": -bal}])
+	var poor := WarehouseService.rent()
+	ok(not poor["ok"], "金币不足 ⇒ 拒绝")
+	eq(String(poor["reason"]), WarehouseService.R_CURRENCY_INSUFFICIENT, "原因 = currency_insufficient")
+	eq(ItemService.warehouses_rented, 2, "拒绝时间数不变")
+
+	# 租满
+	ItemService.grant_currency(ItemConstants.CURRENCY_GOLD, 10000000, ItemConstants.CURRENCY_SOURCE_INIT)
+	while ItemService.warehouses_rented < WarehouseService.MAX_WAREHOUSES:
+		ok(WarehouseService.rent()["ok"], "继续租到上限")
+	eq(ItemService.warehouses_rented, WarehouseService.MAX_WAREHOUSES, "已租满 %d 间" % WarehouseService.MAX_WAREHOUSES)
+	var over := WarehouseService.rent()
+	ok(not over["ok"], "满了 ⇒ 拒绝")
+	eq(String(over["reason"]), WarehouseService.R_ALREADY_MAX, "原因 = already_max")
+
+	# 存档往返：间数 + 每件物品的仓库号
+	var saved := ItemService.to_save_dict()
+	ItemService.reset_all()
+	ItemService.from_save_dict(saved)
+	eq(ItemService.warehouses_rented, WarehouseService.MAX_WAREHOUSES, "档案里有间数")
+	var wh_ids: Array[int] = []
+	for i in ItemService.instances:
+		wh_ids.append(i.warehouse_id)
+	ok(wh_ids.has(2), "物品的仓库号也存下来了（%s）" % str(wh_ids))
+	_reset(1008)

@@ -40,6 +40,8 @@ extends Resource
 ## · 盒子进仓库/邮件的判定发生在 `GachaService.grant_box()`（问 02 的 `place_box()`）。
 @export var location: StringName = &"warehouse"           # warehouse / mail
 @export var size: int = 1                                # 每盒固定 1 单位（记进同一份容量账）
+## ★ v0.85：**这个盒子放在哪一间仓库**（1 = 初始仓库；旧存档缺键 ⇒ 1）。
+@export var warehouse_id: int = 1
 ## ★ v0.61：**这个盒子的开盒原石成本**（每次开盒扣多少原石）——每盒自己存。
 ##
 ## · 牌库 / 任务发的盒子 = 按品质默认值（`ItemConstants.box_gem_cost()`）；
@@ -182,6 +184,7 @@ func to_dict() -> Dictionary:
 		"uses_remaining": uses_remaining,
 		"location": String(location),
 		"size": size,
+		"warehouse_id": warehouse_id,
 		"item_pool": pool_subset,
 		"modules": modules_to_sparse_array(),
 	}
@@ -198,6 +201,8 @@ static func from_dict(d: Dictionary, uses_when_missing: int = 0) -> Box:
 	b.box_id = String(d.get("box_id", ""))
 	b.quality = int(d.get("quality", 1))
 	b.gem_cost = int(d.get("gem_cost", ItemConstants.box_gem_cost(b.quality)))
+	# ★ v0.85：旧存档缺这个键 ⇒ 1 号仓
+	b.warehouse_id = maxi(int(d.get("warehouse_id", 1)), 1)
 	var subset = d.get("item_pool", {})
 	var socket_count := ItemConstants.box_socket_count(b.quality)
 	var ids: Array[StringName] = []

@@ -9,4 +9,5 @@ display_name = "不灭良方"
 category = &"medical"
 quality = 6
 value = 64
+size = Vector2i(1, 2)
 rarity = 1

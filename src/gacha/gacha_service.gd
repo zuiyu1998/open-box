@@ -59,7 +59,10 @@ static func grant_box(state: GameState, box: Box) -> Box:
 		return null
 	# ★ v0.35（W1-a）：盲盒落位判定归仓库系统——容量仍只有一个判定点。
 	#   盲盒是**被动产出**，与物品同一口径：永不丢失（放不下进邮件）。
-	box.location = WarehouseService.place_box(box.size)
+	# ★ v0.85：盒子落位 = **第一间装得下的仓库**（放不下 ⇒ 邮件）
+	var wh := ItemService.first_warehouse_with_room(box.size)
+	box.location = WarehouseService.place_box(box.size, wh)
+	box.warehouse_id = wh if wh > 0 else 1
 	state.add_box(box)
 	return box
 

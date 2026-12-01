@@ -9,4 +9,5 @@ display_name = "竹编收纳筐"
 category = &"home"
 quality = 2
 value = 4
+size = Vector2i(2, 3)
 rarity = 30

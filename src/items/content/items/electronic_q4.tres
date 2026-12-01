@@ -9,4 +9,5 @@ display_name = "微处理器"
 category = &"electronic"
 quality = 4
 value = 16
+size = Vector2i(3, 3)
 rarity = 5

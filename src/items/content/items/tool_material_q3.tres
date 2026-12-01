@@ -9,3 +9,4 @@ display_name = "淬火钢锭"
 category = &"tool_material"
 quality = 3
 value = 8
+size = Vector2i(2, 4)

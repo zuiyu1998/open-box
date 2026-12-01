@@ -203,5 +203,6 @@ static func box_from_dict(d: Dictionary) -> Box:
 	if b != null and b.location == ItemConstants.LOC_WAREHOUSE:
 		# ★ v0.26：读档时**按存档里的位置重建仓库占位**（不重新判定落位——位置是既成事实；
 		#   重新判定会把"仓库里的盒子"按当前容量重新分配，等于篡改存档）。
-		WarehouseService.restore_box_occupancy(b.size)
+		# ★ v0.85：还到它**原来那间**仓库
+		WarehouseService.restore_box_occupancy(b.size, b.warehouse_id)
 	return b

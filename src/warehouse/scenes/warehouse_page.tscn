@@ -17,23 +17,67 @@ script = ExtResource("1_view")
 layout_mode = 2
 text = "仓库占用 0%"
 
-[node name="Scroll" type="ScrollContainer" parent="."]
+[node name="Columns" type="HBoxContainer" parent="."]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+
+[node name="Left" type="VBoxContainer" parent="Columns"]
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="IndexTitle" type="Label" parent="Columns/Left"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "仓库索引"
+
+[node name="IndexList" type="VBoxContainer" parent="Columns/Left"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="RentSep" type="HSeparator" parent="Columns/Left"]
+
+[node name="RentTitle" type="Label" parent="Columns/Left"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "仓库租用"
+
+[node name="RentInfo" type="Label" parent="Columns/Left"]
+layout_mode = 2
+autowrap_mode = 3
+text = "—"
+
+[node name="RentButton" type="Button" parent="Columns/Left"]
+layout_mode = 2
+text = "租用新仓库"
+
+[node name="LeftSpacer" type="Control" parent="Columns/Left"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Right" type="VBoxContainer" parent="Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Scroll" type="ScrollContainer" parent="Columns/Right"]
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 2
 vertical_scroll_mode = 2
 
-[node name="Grid" type="Control" parent="Scroll"]
+[node name="Grid" type="Control" parent="Columns/Right/Scroll"]
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 2
 script = ExtResource("3_grid")
 
-[node name="Items" type="Label" parent="."]
+[node name="Items" type="Label" parent="Columns/Right"]
 layout_mode = 2
 autowrap_mode = 3
 text = ""
 
-[node name="Boxes" type="Label" parent="."]
+[node name="Boxes" type="Label" parent="Columns/Right"]
 layout_mode = 2
 text = ""
 

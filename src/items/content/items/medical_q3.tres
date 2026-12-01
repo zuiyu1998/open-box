@@ -9,3 +9,4 @@ display_name = "手术器械"
 category = &"medical"
 quality = 3
 value = 8
+size = Vector2i(1, 2)

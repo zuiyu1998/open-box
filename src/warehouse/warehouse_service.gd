@@ -86,40 +86,81 @@ func locations_from_dict(d: Dictionary) -> void:
 			locations[k] = StringName(v)
 
 
+## ★ v0.85：**按仓库分别记账**（`warehouse_id -> 盒子占格数`）。
+## `box_used` 保留为"**所有仓库合计**"的派生只读值，旧调用方（UI / 测试）不用改。
+var box_used_by: Dictionary = {}
+
+
+## 某一间里盒子占的格数。
+func box_used_in(wid: int) -> int:
+	return int(box_used_by.get(wid, 0))
+
+
+## 把合计写回 `box_used`（每次改动后调用，保持旧口径一致）。
+func _recompute_box_used() -> void:
+	var total := 0
+	for k in box_used_by.keys():
+		total += int(box_used_by[k])
+	box_used = total
+
+
 ## 盲盒在仓库里占的容量之和（派生值，不入档：载入后由 01 逐个 `place_box()` 重建）。
 func box_fits(sz: int = 1) -> bool:
-	return ItemService.warehouse_used + box_used + sz <= ItemService.warehouse_capacity
+	return ItemService.first_warehouse_with_room(sz) > 0
 
 
 ## 给一个新盒子**判定落位**：放得下 → `warehouse`（并记账）；放不下 → `mail`（不记账）。
-func place_box(sz: int = 1) -> StringName:
-	if box_fits(sz):
-		box_used += sz
+## ★ v0.85：可指定仓库；不指定 ⇒ 第一间装得下的。
+func place_box(sz: int = 1, wid: int = 0) -> StringName:
+	if wid <= 0:
+		wid = ItemService.first_warehouse_with_room(sz)
+	if wid > 0:
+		box_used_by[wid] = box_used_in(wid) + sz
+		_recompute_box_used()
 		return ItemConstants.LOC_WAREHOUSE
 	return ItemConstants.LOC_MAIL
 
 
-## 盒子被摧毁时释放它占的那一份容量。
-func release_box(sz: int = 1) -> void:
-	box_used = maxi(box_used - sz, 0)
+## 盒子被摧毁时释放它占的那一份容量（★ v0.85：从**它所在那间**扣）。
+func release_box(sz: int = 1, wid: int = 0) -> void:
+	if wid <= 0:
+		wid = _first_nonempty_warehouse()
+	if wid > 0:
+		box_used_by[wid] = maxi(box_used_in(wid) - sz, 0)
+	_recompute_box_used()
+
+
+## 第一个还有盒子占位的仓库号（`release_box` 未指定仓库时用）。
+func _first_nonempty_warehouse() -> int:
+	for k in box_used_by.keys():
+		if int(box_used_by[k]) > 0:
+			return int(k)
+	return 0
 
 
 ## 领取：把邮件里的盒子搬回仓库（**放得下才搬**）。
-func claim_box(sz: int = 1) -> bool:
-	if not box_fits(sz):
+func claim_box(sz: int = 1, wid: int = 0) -> bool:
+	if wid <= 0:
+		wid = ItemService.first_warehouse_with_room(sz)
+	if wid <= 0:
 		return false
-	box_used += sz
+	box_used_by[wid] = box_used_in(wid) + sz
+	_recompute_box_used()
 	return true
 
 
 ## 读档时**按存档里的位置**重建盲盒占位（不重新判定落位）。
-func restore_box_occupancy(sz: int = 1) -> void:
-	box_used += sz
+## ★ v0.85：优先按存档里的 `warehouse_id` 还到原仓；缺省 ⇒ 1 号仓。
+func restore_box_occupancy(sz: int = 1, wid: int = 1) -> void:
+	var w := maxi(wid, 1)
+	box_used_by[w] = box_used_in(w) + sz
+	_recompute_box_used()
 
 
 ## 清账（新游戏 / 测试重置时由外部调用）。
 func reset_box_usage() -> void:
 	box_used = 0
+	box_used_by.clear()
 
 
 ## 初始化一局的持有物（覆盖式，用于"新游戏"）。
@@ -142,3 +183,54 @@ func hydrate(state: GameState, data: Dictionary) -> void:
 		return
 	# ★ 本版占位：真实注入待 10 的读档流程落地（12-warehouse.md §5 / §7）。
 	pass
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  ★ v0.85：**仓库租用**（用户裁决：1 号免费；2/3/4/5 号价格递增；每间同容量）
+# ══════════════════════════════════════════════════════════════════════════════
+
+## 最多能拥有几间仓库（含免费的第 1 间）。
+const MAX_WAREHOUSES := 5
+
+## 租第 2/3/4/5 间的价格（金币）。**表长 = MAX_WAREHOUSES − 1**。
+const RENT_COSTS: Array[int] = [5000, 15000, 40000, 100000]
+
+const R_OK := &""
+const R_ALREADY_MAX := &"already_max"
+const R_CURRENCY_INSUFFICIENT := &"currency_insufficient"
+
+
+## 下一间仓库的价格（已经满 ⇒ 0）。
+func next_rent_cost() -> int:
+	var idx := ItemService.warehouses_rented - 1      # 第 2 间对应 RENT_COSTS[0]
+	if idx < 0 or idx >= RENT_COSTS.size():
+		return 0
+	return RENT_COSTS[idx]
+
+
+## 还能不能租（满间 / 钱不够各自给原因）。
+func can_rent() -> Dictionary:
+	if ItemService.warehouses_rented >= MAX_WAREHOUSES:
+		return {"ok": false, "reason": R_ALREADY_MAX, "cost": 0}
+	var cost := next_rent_cost()
+	var gold := ItemService.currency_balance(ItemConstants.CURRENCY_GOLD)
+	if gold < cost:
+		return {"ok": false, "reason": R_CURRENCY_INSUFFICIENT, "cost": cost, "gold": gold}
+	return {"ok": true, "reason": R_OK, "cost": cost, "gold": gold}
+
+
+## **租一间新仓库**：扣金币 → 间数 +1。失败时**什么都不改**。
+func rent() -> Dictionary:
+	var can := can_rent()
+	if can["ok"] != true:
+		return can
+	var cost := int(can["cost"])
+	var pay := ItemService.transact([{
+		"op": ItemConstants.OP_CURRENCY,
+		"kind": ItemConstants.CURRENCY_GOLD,
+		"delta": -cost,
+	}])
+	if not pay["ok"]:
+		return {"ok": false, "reason": StringName(pay["reason"]), "cost": cost}
+	ItemService.warehouses_rented += 1
+	return {"ok": true, "reason": R_OK, "cost": cost,
+		"warehouses": ItemService.warehouses_rented}

@@ -9,3 +9,4 @@ display_name = "蓄电池组"
 category = &"energy"
 quality = 3
 value = 8
+size = Vector2i(2, 2)

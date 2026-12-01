@@ -9,4 +9,5 @@ display_name = "传世茶案"
 category = &"home"
 quality = 6
 value = 64
+size = Vector2i(2, 3)
 rarity = 1

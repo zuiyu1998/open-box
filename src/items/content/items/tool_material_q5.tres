@@ -9,4 +9,5 @@ display_name = "合金工具组"
 category = &"tool_material"
 quality = 5
 value = 32
+size = Vector2i(2, 4)
 rarity = 2

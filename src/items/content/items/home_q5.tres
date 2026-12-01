@@ -9,4 +9,5 @@ display_name = "古董屏风"
 category = &"home"
 quality = 5
 value = 32
+size = Vector2i(2, 3)
 rarity = 2

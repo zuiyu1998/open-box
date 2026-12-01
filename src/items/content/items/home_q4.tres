@@ -9,4 +9,5 @@ display_name = "雕花立柜"
 category = &"home"
 quality = 4
 value = 16
+size = Vector2i(2, 3)
 rarity = 5

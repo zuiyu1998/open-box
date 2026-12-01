@@ -9,4 +9,5 @@ display_name = "石版小画"
 category = &"art"
 quality = 2
 value = 4
+size = Vector2i(2, 2)
 rarity = 30

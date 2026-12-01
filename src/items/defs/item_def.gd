@@ -32,7 +32,7 @@ extends Resource
 ## ★ v0.37：**尺寸改为二维向量**（`宽 × 高`，单位 = 仓库网格的一格）。
 ##
 ## · **占格数 = `size.x * size.y`**（容量记账按格数：`ItemService.warehouse_used` 就是"已占格数"）；
-## · **容量 `warehouse_capacity` 也按格数计**（默认 1000 格）；
+## · **容量 `warehouse_capacity` 也按格数计**（★ v0.84：默认 **1008** 格 = 12 列 × 84 行）；
 ## · **两个分量都必须 ≥ 1**（校验器 V2），任一分量为 0 会让物品"不占地方"，是配置错误；
 ## · **尺寸与品质无关**（用户裁决）：品质只决定 `value` / `rarity`，
 ##   **不再有"越高档越大"的阶梯**（旧的 `ItemConstants.QUALITY_SIZE` 已删除）；

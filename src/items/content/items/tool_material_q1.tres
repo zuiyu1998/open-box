@@ -7,5 +7,6 @@ script = ExtResource("1_ub5fk")
 item_id = &"tool_material_q1"
 display_name = "生锈铁钉"
 category = &"tool_material"
-rarity = 60
 value = 2
+size = Vector2i(2, 4)
+rarity = 60

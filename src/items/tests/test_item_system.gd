@@ -316,8 +316,9 @@ func _test_item_content() -> void:
 				"category": String(cat.category_id),
 				"quality": q,
 				"value": ItemConstants.quality_value(q),
-				# ★ v0.37：尺寸是**二维向量**且**与品质无关** ⇒ 全部物品都是默认 1×1
-				"size": ItemConstants.DEFAULT_ITEM_SIZE,
+				# ★ v0.84：尺寸**按类别**定、与品质无关（生成器 `ITEM_SIZES` 是内容的唯一来源，
+				#   这里是它的"期望副本"——内容被手改或生成器改错都会在这里报）
+				"size": _expected_size(cat.category_id),
 				"rarity": ItemConstants.quality_rarity(q),
 			}
 			eq(got, want, "`%s` 的六档阶梯逐项正确（名 / 价值[金币] / 尺寸 / 权重）" % want["id"])
@@ -1190,3 +1191,16 @@ func _errors_contain(errors: Array, needle: String) -> bool:
 		if String(e).contains(needle):
 			return true
 	return false
+
+## ★ v0.84：类别 → 尺寸的**期望副本**（与 `tools/gen_item_content.gd` 的 `ITEM_SIZES` 对齐）。
+## 故意在测试里重复写一遍：内容是被生成器写出来的，测试必须能独立判它对不对。
+static func _expected_size(category_id: StringName) -> Vector2i:
+	match String(category_id):
+		"information": return Vector2i(1, 2)
+		"medical": return Vector2i(1, 2)
+		"art": return Vector2i(2, 2)
+		"energy": return Vector2i(2, 2)
+		"home": return Vector2i(2, 3)
+		"tool_material": return Vector2i(2, 4)
+		"electronic": return Vector2i(3, 3)
+		_: return ItemConstants.DEFAULT_ITEM_SIZE

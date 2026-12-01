@@ -9,4 +9,5 @@ display_name = "聚变芯体"
 category = &"energy"
 quality = 6
 value = 64
+size = Vector2i(2, 2)
 rarity = 1

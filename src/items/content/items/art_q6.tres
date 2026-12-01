@@ -9,4 +9,5 @@ display_name = "失落名画"
 category = &"art"
 quality = 6
 value = 64
+size = Vector2i(2, 2)
 rarity = 1

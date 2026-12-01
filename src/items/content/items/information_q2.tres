@@ -9,4 +9,5 @@ display_name = "手抄笔记"
 category = &"information"
 quality = 2
 value = 4
+size = Vector2i(1, 2)
 rarity = 30

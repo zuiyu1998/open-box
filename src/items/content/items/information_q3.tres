@@ -9,3 +9,4 @@ display_name = "技术手册"
 category = &"information"
 quality = 3
 value = 8
+size = Vector2i(1, 2)

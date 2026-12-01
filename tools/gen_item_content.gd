@@ -17,6 +17,31 @@ extends SceneTree
 
 const OUT_DIR := "res://src/items/content/items"
 
+## ★ v0.84（用户裁决：**尺寸在物品生成时确定**）：**类别 → 二维尺寸**。
+##
+## 为什么放在生成器而不是常量表：用户要求"**在物品生成时确认**"——尺寸是**内容属性**，
+## 和 `rarity` / `value` 一样由内容侧写进 `.tres`；运行时只读 `ItemDef.size`，不查表。
+##
+## 覆盖的尺寸（用户点名）：1×2 / 2×2 / 2×3 / 2×4 / 3×3。
+## 依据：**体积感**——纸本最薄、工具最长、设备最占地方。
+const ITEM_SIZES := {
+	&"information": Vector2i(1, 2),   # 手册 / 档案：纸本
+	&"medical": Vector2i(1, 2),       # 药剂 / 器具：小件
+	&"art": Vector2i(2, 2),           # 画作 / 雕塑：扁平收藏
+	&"energy": Vector2i(2, 2),        # 电池 / 核心：方块
+	&"home": Vector2i(2, 3),          # 家具：大件
+	&"tool_material": Vector2i(2, 4), # 工具 / 材料：长条
+	&"electronic": Vector2i(3, 3),    # 电子设备：最占地方
+}
+
+
+## 某个类别的尺寸（未登记的类别回落 `DEFAULT_ITEM_SIZE`，并**大声**报出来）。
+static func _size_of(cat: StringName) -> Vector2i:
+	if ITEM_SIZES.has(cat):
+		return ITEM_SIZES[cat]
+	printerr("gen_item_content: 类别 `%s` 没登记尺寸，回落 1×1" % cat)
+	return ItemConstants.DEFAULT_ITEM_SIZE
+
 
 func _init() -> void:
 	var written := 0
@@ -57,9 +82,9 @@ func _init() -> void:
 			def.category = StringName(cat)
 			def.quality = q
 			def.value = value
-			# ★ v0.37：尺寸是**二维向量**且**与品质无关**（用户裁决）——
-			#   全部物品用同一个默认值 `DEFAULT_ITEM_SIZE`（1×1）；将来要差异化再加覆盖表。
-			def.size = ItemConstants.DEFAULT_ITEM_SIZE
+			# ★ v0.84：尺寸**按类别**取（与品质无关）；表在本文件顶部 `ITEM_SIZES`。
+			#   ★ v0.37 的"全部 1×1"自此作废。
+			def.size = _size_of(StringName(cat))
 			def.rarity = rarity
 		
 			var path := "%s/%s.tres" % [OUT_DIR, def.item_id]

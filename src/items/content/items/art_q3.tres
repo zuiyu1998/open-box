@@ -9,3 +9,4 @@ display_name = "青铜胸像"
 category = &"art"
 quality = 3
 value = 8
+size = Vector2i(2, 2)
