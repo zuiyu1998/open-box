@@ -8,6 +8,8 @@
 
 > **★ v0.80（切盒不改版面）**：位子按钮与盲盒按钮都开 `clip_text`，**不让文字参与"最小宽度"**——否则切到位数更多的盒子（3→5）时，位子行会撑宽中栏、`HBox` 重分三栏宽度，整页跳动。空位标签同时缩短为 `位 N：空`（"点击镶嵌"的提示放在上方 `slot_detail` 一行），5 位时也排得下。
 >
+> **★ v0.83（修"有物品但概率 0"）**：v0.77 把**模块做成了仓库物品**（`rarity = 0`），而生成路径从 `ItemCatalog.all_item_ids()` **全量**抽 ⇒ 模块被抽进池子，权重 0、概率 0。修法：新增唯一判据 **`ItemCatalog.is_rollable(id)`（`rarity > 0`）**，**所有随机池候选集**都过它（`generate_box` 的材料与候选、`grant_random_box`、市场造盒材料）；**手工加池**也拒绝不可入池的实物（`PoolBuff.add_item` → `not_rollable`）。
+>
 > **★ v0.79（盲盒选择改图标按钮 + 浮层）**：`BoxPicker`（下拉）删除，换成 **`BoxButton`**——按钮左侧是**代码绘制的盲盒图标**（`BoxIcon`，按品质着色：白/绿/蓝/紫；无需贴图资源），右侧是 `品质 N · 剩余 M 次`。**点击按钮 ⇒ `BoxOverlay`**（`layer = 13`）列出**仓库里的全部盲盒**（每行一个小图标 + `品质 N · 剩余 M 次`，当前项标注「（当前）」），点一项即切换，按钮文字与图标随之更新。
 >
 > **★ v0.77/v0.78（模块实物化 + 逐位镶嵌）**：**模块是仓库里的实物**（`GachaCatalog.materialize_module_items()` 为每个 `ModuleDef` 镜像一个 `ItemDef`，`category = module`、`value = 0`、`rarity = 0`）；**镶嵌要消耗一件**（`DeviceService.socket()` 先预检位子、再 `OP_CONSUME`+`TAG_SOCKET` 扣实物、最后写入；写入失败会退还）。**市场刷新上架 3 个模块**（`MODULE_SLOTS`，买价 = `gold_cost × 2`）。**UI 逐位暴露**：每位一个按钮（空位可点、占用位置灰），点空位弹浮层列出**仓库里真有货**且目标在池内的模块，点一项直接镶上。`SeriesDef` 之前的"模块只花金币"口径作废。

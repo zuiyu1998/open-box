@@ -385,3 +385,13 @@ func validate() -> Dictionary:
 			)
 
 	return {"ok": errors.is_empty(), "errors": errors}
+
+## ★ v0.83：**这个物品能不能进随机池**——唯一判据是 `rarity > 0`。
+##
+## 为什么必须有这条判据：v0.77 把**模块做成了仓库物品**（`category = module`、
+## `rarity = 0`、`value = 0`）。它们是"能持有、能消耗"的实物，但**不是战利品**——
+## 一旦被生成路径抽进池子，就会出现"**池里有这件物品，但它的权重是 0、概率是 0**"
+## （rarity 0 ⇒ 权重 0）。所以**所有随机池的候选集都必须过这一关**。
+func is_rollable(item_id: StringName) -> bool:
+	var d := get_def(item_id)
+	return d != null and d.rarity > 0

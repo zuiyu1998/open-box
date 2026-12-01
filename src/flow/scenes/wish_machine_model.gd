@@ -73,6 +73,7 @@ func snapshot(box_index: int = -1) -> Dictionary:
 		"open_note": open_note,
 		"open_foot": open_foot,
 			"box_uses": "剩余开盒次数 —", "box_expectation": "期望 —",
+		"uses_text": "—", "gross_text": "—", "net_text": "—",
 			"expectation_gold_per_open": 0.0, "expectation_module_cost": 0,
 			"expectation_net": 0.0,
 			"box_items": [] as Array[Dictionary],
@@ -134,6 +135,10 @@ func snapshot(box_index: int = -1) -> Dictionary:
 		"open_note": open_note,
 		"open_foot": open_foot,
 		"box_uses": stats["uses"], "box_expectation": stats["expectation"],
+		# ★ v0.81：右栏三张数字卡（只吃"值"；说明文字在卡片 caption 里）
+		"uses_text": "%d 次" % int(stats.get("uses_value", 0)),
+		"gross_text": "≈ %.1f 金币" % float(stats.get("expectation_gold_per_open", 0.0)),
+		"net_text": "≈ %d 金币" % int(round(float(stats.get("expectation_net", 0.0)))),
 		"expectation_gold_per_open": stats.get("expectation_gold_per_open", 0.0),
 		"expectation_module_cost": stats.get("expectation_module_cost", 0),
 		"expectation_net": stats.get("expectation_net", 0.0),
@@ -188,7 +193,7 @@ func _norm_slot(slot_index: int, box: Box) -> int:
 ## ★ v0.48：池内物品下标归一化——**未选 / 越界 ⇒ 取第 0 项**（与 `_norm_box` / `_norm_slot` 同一惯例）。
 ## 空池子 ⇒ -1。
 func _box_stats(box_index: int, boxes: Array) -> Dictionary:
-	var empty := {"uses": "剩余开盒次数 —", "expectation": "期望 —"}
+	var empty := {"uses": "剩余开盒次数 —", "expectation": "期望 —", "uses_value": 0}
 	var b := _selected_box(box_index, boxes)
 	if b == null:
 		return empty
@@ -209,6 +214,7 @@ func _box_stats(box_index: int, boxes: Array) -> Dictionary:
 		]
 	return {
 		"uses": "剩余开盒次数 %d" % b.uses_remaining,
+		"uses_value": b.uses_remaining,
 		"expectation": text,
 		# 结构化数值（测试 / 将来别处复用；不要让下游再解析字符串）
 		"expectation_gold_per_open": per_open,

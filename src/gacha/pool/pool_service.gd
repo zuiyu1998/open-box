@@ -46,7 +46,9 @@ const R_CURRENCY_INSUFFICIENT := &"currency_insufficient"   # ★ v0.19：金币
 const R_POOL_INVALID := &"pool_invalid"
 const R_BAD_SERIES := &"bad_series"
 ## ★ v0.45：池子成员 / 三态的拒绝码
-const R_UNKNOWN_ITEM := &"unknown_item"                 # `item_id` 没在 `ItemCatalog` 注册
+const R_UNKNOWN_ITEM := &"unknown_item"
+## ★ v0.83：**这件东西不能进随机池**（`rarity = 0`，例如模块物品）——加了就是"有物品但概率 0"
+const R_NOT_ROLLABLE := &"not_rollable"                 # 不可入池（rarity=0，如模块）
 const R_ITEM_ALREADY_IN_POOL := &"item_already_in_pool" # 已经在池中，不重复加
 const R_ITEM_NOT_IN_POOL := &"item_not_in_pool"         # 要改状态的物品不在这池子里
 const R_BAD_STATE := &"bad_item_state"                   # 状态值越界
@@ -342,6 +344,9 @@ static func _write_add_item(state: GameState, box_id: String, item_id: StringNam
 		return _reject(R_POOL_INVALID)
 	if ItemCatalog.get_def(item_id) == null:
 		return _reject(R_UNKNOWN_ITEM)
+	# ★ v0.83：**不可入池的实物一律拒绝**（模块等 `rarity = 0` 的东西）
+	if not ItemCatalog.is_rollable(item_id):
+		return _reject(R_NOT_ROLLABLE)
 	if b.item_pool.has_item(item_id):
 		return _reject(R_ITEM_ALREADY_IN_POOL)
 	if not b.item_pool.add_item(ItemCatalog.get_def(item_id)):

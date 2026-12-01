@@ -24,6 +24,18 @@ func _ready() -> void:
 ## 没有它的话，**切 tab 回来市场页不会重画**（金币 / 库存 / 生成候选项都可能是旧的）。
 func bind_state(_state: GameState) -> void:
 	refresh()
+	# ★ v0.81：**首帧可能早于数据就绪**——`GameSession.state` 刚写入时，`MarketService`
+	#   那次 roll 仍是 0 个盒子，页面就先渲染成"没有可售盲盒"。延后一帧再看一眼：
+	#   现在有货而网格里只有一个"空"标签 ⇒ 补渲染一次（幂等，有货之后不再触发）。
+	_retry_if_empty.call_deferred()
+
+
+func _retry_if_empty() -> void:
+	if (model.snapshot()["box_cards"] as Array).is_empty():
+		return
+	var grid := view.get_node_or_null("BoxScroll/BoxGrid")
+	if grid != null and grid.get_child_count() <= 1:
+		refresh()
 
 
 func refresh() -> void:

@@ -79,8 +79,11 @@ var _selected_box: int = 0
 @onready var _op_bans: Label = $Columns/Left/OperatorBans
 @onready var _op_toggle: Button = $Columns/Left/OperatorToggle
 
-@onready var _uses_lbl: Label = $Columns/Right/BoxUses
-@onready var _expect_lbl: Label = $Columns/Right/BoxExpectation
+@onready var _info_chips: VBoxContainer = $Columns/Right/InfoChips
+## ★ v0.81：三张数字卡（运行期由 `UiKit.stat_chip()` 建；这里只留值 Label）
+var _chip_uses: Label = null
+var _chip_gross: Label = null
+var _chip_net: Label = null
 @onready var _open_one: Button = $Columns/Middle/OpenButtons/OpenOne
 @onready var _open_ten: Button = $Columns/Middle/OpenButtons/OpenTen
 @onready var _open_all: Button = $Columns/Middle/OpenButtons/OpenAll
@@ -91,6 +94,7 @@ func _ready() -> void:
 		_res_close.pressed.connect(func() -> void: hide_result_overlay())
 	if _mod_close != null:
 		_mod_close.pressed.connect(func() -> void: hide_module_overlay())
+	_build_info_chips()
 	_upgrade_btn.pressed.connect(func() -> void: upgrade_requested.emit())
 	_open_one.pressed.connect(func() -> void: open_requested.emit(1))
 	_open_ten.pressed.connect(func() -> void: open_requested.emit(10))
@@ -168,8 +172,13 @@ func render(s: Dictionary) -> void:
 	_op_toggle.text = String(op.get("toggle_text", "出战"))
 
 	# ── 右栏 · 上：盲盒信息；下：三个开启按钮 ─────────────────────────────────
-	_uses_lbl.text = String(s.get("box_uses", "剩余开盒次数 —"))
-	_expect_lbl.text = String(s.get("box_expectation", "数学期望 M̄ —"))
+	# ★ v0.81：三张卡只显示"值"，说明文字在卡片自己的 caption 里
+	if _chip_uses != null:
+		_chip_uses.text = String(s.get("uses_text", "—"))
+	if _chip_gross != null:
+		_chip_gross.text = String(s.get("gross_text", "—"))
+	if _chip_net != null:
+		_chip_net.text = String(s.get("net_text", "—"))
 	var disabled := bool(s.get("open_disabled", true))
 	_open_one.disabled = disabled
 	_open_ten.disabled = disabled
@@ -398,3 +407,20 @@ func hide_box_overlay() -> void:
 
 func is_box_overlay_visible() -> bool:
 	return _box_overlay.visible
+
+## ★ v0.81：右栏三张数字卡（剩余次数 / 单次毛期望 / 净期望）。
+func _build_info_chips() -> void:
+	if _info_chips == null:
+		return
+	for ch in _info_chips.get_children():
+		_info_chips.remove_child(ch)
+		ch.queue_free()
+	var a := UiKit.stat_chip("剩余开盒次数")
+	var b := UiKit.stat_chip("单次毛期望")
+	var c := UiKit.stat_chip("净期望（剩余次数合计）")
+	_chip_uses = a["value"] as Label
+	_chip_gross = b["value"] as Label
+	_chip_net = c["value"] as Label
+	_info_chips.add_child(a["panel"] as Control)
+	_info_chips.add_child(b["panel"] as Control)
+	_info_chips.add_child(c["panel"] as Control)

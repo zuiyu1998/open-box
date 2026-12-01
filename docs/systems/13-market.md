@@ -13,6 +13,8 @@
 
 > **★ v0.64**：待售盒同样遵循"只显示材料"——市场刷新时造盒走的是 `generate_box()`，所以每张卡片买到的盒子，池子里**只有那件被当作材料的物品是显示状态**，其余是隐藏（仍可抽）。见 01 的 v0.64 条。
 >
+> **★ v0.81 修复（首帧空盒）**：开服时 `GameSession.state` 还没写入，那次 `refresh()` 只能产 0 个待售盒、但时间戳已记下 ⇒ 页面一直显示"没有可售盲盒"。现在 `ensure_fresh()` 在"**列表为空且已有 state**"时补一次 roll，**渲染当次**就能拿到 8 个盒。
+>
 > **★ v0.63（用户裁决：市场页**只卖不收**）**：**删除「卖一件」与「卖盲盒」两个入口**——`SellRow` / `SellBoxRow` 节点、`MarketModel.sell()` / `sell_box()` 与 `_sellable_*` 全部移除；`snapshot()` 不再有 `sell_options` / `sell_disabled` / `sell_box_options` / `sell_box_disabled` 四个键。
 > **市场页固定为两段**：在售物品（2 列，每件一个「购买」）→ 待售盲盒（2 列，每张一个「购买盲盒」）+ 结果行。
 > `MarketService.sell()` / `sell_box()` **保留在服务层**（13 的系统能力，02/01 的接口契约还在，`test_market_service` 仍覆盖），只是**页面上不再提供入口**。

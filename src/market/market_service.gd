@@ -113,7 +113,8 @@ func _roll_box_listings() -> void:
 		return
 	var pool: Array[StringName] = []
 	for id in ItemCatalog.all_item_ids():
-		if ItemCatalog.get_def(id) != null:
+		# ★ v0.83：**模块物品不能当"生成盒子的材料"**（rarity=0，进池即"有物品但概率 0"）
+		if ItemCatalog.is_rollable(id):
 			pool.append(id)
 	if pool.is_empty():
 		return
@@ -192,6 +193,10 @@ func ensure_fresh(now_unix: int = -1) -> void:
 	var now := now_unix if now_unix >= 0 else int(Time.get_unix_time_from_system())
 	if refreshed_at_unix <= 0 or (now - refreshed_at_unix) >= REFRESH_SECONDS:
 		refresh(-1, now)
+	elif box_listings.is_empty() and GameSession.state != null:
+		# ★ v0.81：开服那次刷新时还没有 `GameSession.state` ⇒ 只产出 0 个盒子，但时间戳已记下。
+		#   这里**在调用方渲染之前**补一次 roll，页面当次就能拿到待售盒（幂等：有货不触发）。
+		_roll_box_listings()
 
 
 # ══════════════════════════════════════════════════════════════════════════════

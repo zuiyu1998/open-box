@@ -190,14 +190,9 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "② 盲盒信息"
 
-[node name="BoxUses" type="Label" parent="Columns/Right"]
+[node name="InfoChips" type="VBoxContainer" parent="Columns/Right"]
 layout_mode = 2
-text = "剩余开盒次数 —"
-
-[node name="BoxExpectation" type="Label" parent="Columns/Right"]
-layout_mode = 2
-text = "期望 —"
-autowrap_mode = 3
+theme_override_constants/separation = 8
 
 [node name="Controller" type="Node" parent="."]
 script = ExtResource("2_ctrl")

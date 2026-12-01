@@ -79,9 +79,9 @@ static func grant_random_box(
 	var want := count if count > 0 else ItemConstants.box_items_count(q)
 	var pool: Array[ItemDef] = []
 	for id in ItemCatalog.all_item_ids():
-		var d := ItemCatalog.get_def(id)
-		if d != null:
-			pool.append(d)
+		# ★ v0.83：**只有"可入池"的物品**能进随机池（模块物品 rarity=0 ⇒ 概率 0，不得入池）
+		if ItemCatalog.is_rollable(id):
+			pool.append(ItemCatalog.get_def(id))
 	if pool.size() < 3:
 		push_error("GachaService.grant_random_box: 内容不足 3 件，无法造盒")
 		return null
@@ -540,6 +540,8 @@ static func generate_box(
 			break
 		var pool: Array[ItemDef] = []
 		for id in ItemCatalog.all_item_ids():
+			if not ItemCatalog.is_rollable(id):
+				continue
 			var d := ItemCatalog.get_def(id)
 			if d == null or chosen.has(id):
 				continue

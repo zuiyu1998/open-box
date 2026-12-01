@@ -464,12 +464,14 @@ func _test_wish_machine_layout() -> void:
 	eq(mid.get_index(), 1, "中栏 = 盲盒操作（第 1 栏）")
 	eq(right.get_index(), 2, "右栏 = 盲盒信息（第 2 栏）")
 	ok(left.get_node_or_null("OperatorToggle") != null, "左栏 = 干员（含出战切换）")
-	ok(left.get_node_or_null("BoxUses") == null, "左栏**不放**盲盒信息")
+	ok(left.get_node_or_null("InfoChips") == null, "左栏**不放**盲盒信息")
 	ok(mid.get_node_or_null("BoxSection/BoxButton") != null, "中栏 = 盲盒选择（图标按钮）")
 	ok(mid.get_node_or_null("ModuleSection/SlotRow") != null, "中栏 = 模块镶嵌（逐位按钮）")
 	eq(mid.get_node("OpenButtons").get_child_count(), 3, "中栏 = 3 个开启按钮")
-	ok(right.get_node_or_null("BoxUses") != null, "右栏 = 盲盒信息（使用次数）")
-	ok(right.get_node_or_null("BoxExpectation") != null, "右栏 = 盲盒信息（数学期望）")
+	# ★ v0.81：右栏改成 **3 张数字卡**（`UiKit.stat_chip`，运行期建）
+	var chips: Node = right.get_node_or_null("InfoChips")
+	ok(chips != null, "右栏 = 盲盒信息（数字卡容器）")
+	eq(chips.get_child_count(), 3, "容器里 3 张卡（剩余次数 / 单次毛期望 / 净期望）")
 	ok(right.get_node_or_null("BoxButton") == null, "右栏**不放**操作控件")
 	# ★ v0.70：没有"生成物品"段；结果走浮层
 	ok(wish.get_node_or_null("Columns/Left/ResultSection") == null, "**没有「生成物品」段**")
@@ -483,7 +485,7 @@ func _test_wish_machine_layout() -> void:
 	var view: Node = wish
 	var null_fields: Array[String] = []
 	for f in ["_box_btn", "_box_icon", "_slot_detail", "_slot_row", "_pool_data_btn", "_result_lbl",
-			"_uses_lbl", "_expect_lbl", "_open_one", "_open_ten", "_open_all", "_op_toggle",
+			"_chip_uses", "_chip_gross", "_chip_net", "_open_one", "_open_ten", "_open_all", "_op_toggle",
 			"_mod_overlay", "_mod_rows", "_mod_close", "_res_overlay", "_ov_rows",
 			"_box_overlay", "_box_rows", "_box_close"]:
 		if view.get(f) == null:

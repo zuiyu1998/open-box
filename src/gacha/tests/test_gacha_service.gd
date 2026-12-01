@@ -31,6 +31,7 @@ func _ready() -> void:
 	_test_redeem_overflow_goes_to_mail()
 	_test_redeem_void_consumes_box_without_item()
 	_test_generate_box()
+	_test_generated_pool_has_no_zero_prob_items()
 	_test_generated_box_open_cost()
 	_test_sell_price_and_sell_box()
 	_test_redeem_rejects_unregistered_series()
@@ -726,3 +727,56 @@ func _test_sell_price_and_sell_box() -> void:
 	eq(GachaService.sell_box(st, mailed.box_id)["reason"], ItemConstants.REASON_BOX_IN_MAIL,
 		"邮件里的盒子 ⇒ box_in_mail")
 	eq(st.has_box(mailed.box_id), true, "拒卖时盒子还在")
+
+## ★ v0.83 回归：**生成盒里不得出现"有物品但概率 0"的东西**。
+## 根因：v0.77 把模块做成了 `rarity = 0` 的仓库物品，而生成路径从
+## `ItemCatalog.all_item_ids()` 全量抽 ⇒ 模块被抽进池子，权重 0 ⇒ 概率 0。
+func _test_generated_pool_has_no_zero_prob_items() -> void:
+	print("— ★ v0.83 生成池：不含 rarity=0 的物品，且每件权重都 > 0")
+	var f := _new_state()
+	_gen_catalog()
+	var st: GameState = f["state"]
+	# 注册一个模块 ⇒ 它的物品镜像 rarity=0（正是会混进来的那种）
+	var m := ModuleDef.new()
+	m.id = &"mod_guard_probe"
+	m.display_name = "探针模块"
+	m.quality = 2
+	m.op_type = ModuleDef.OpType.BAN
+	m.targets.append(&"gen_q3_0")
+	GachaCatalog.register_module(m)
+	GachaCatalog.materialize_module_items()
+	ok(ItemCatalog.get_def(&"mod_guard_probe") != null, "模块已有物品镜像")
+	eq(ItemCatalog.get_def(&"mod_guard_probe").rarity, 0, "它的 rarity = 0（不可入池）")
+	ok(not ItemCatalog.is_rollable(&"mod_guard_probe"), "is_rollable 判为 false")
+
+	var bad := 0
+	for i in 12:
+		var r := GachaService.generate_box(st, &"gen_q3_0", 8, 500 + i, false)
+		ok(r["ok"], "第 %d 次生成成功" % (i + 1))
+		var b: Box = r["box"]
+		for d in b.item_pool.base_items:
+			if d != null and d.rarity <= 0:
+				bad += 1
+		# 每件的权重都必须 > 0（否则就是"有物品但概率 0"）
+		var ps := PoolService._compute(b, b.item_pool.revision)
+		for id in ps.weights_bp.keys():
+			if int(ps.weights_bp[id]) <= 0:
+				bad += 1
+	eq(bad, 0, "**12 次生成里没有任何 rarity=0 的物品、也没有权重 0 的行**（违规 %d）" % bad)
+
+	# 也不许**手工**把模块加进池子（`_new_state()` 会清目录 ⇒ 这里重新注册）
+	var f2 := _new_state()
+	var st2: GameState = f2["state"]
+	var bx: Box = f2["boxes"][0]
+	var m2 := ModuleDef.new()
+	m2.id = &"mod_guard_probe"
+	m2.display_name = "探针模块"
+	m2.quality = 2
+	m2.op_type = ModuleDef.OpType.BAN
+	m2.targets.append(&"s01_01")
+	GachaCatalog.register_module(m2)
+	GachaCatalog.materialize_module_items()
+	var r2 := PoolBuff.add_item(st2, bx.box_id, &"mod_guard_probe")
+	ok(not r2["ok"], "把模块加进池子 ⇒ 拒绝")
+	eq(String(r2["reason"]), PoolService.R_NOT_ROLLABLE, "原因码 = not_rollable")
+	ok(not bx.item_pool.has_item(&"mod_guard_probe"), "池子里没有这件东西")
