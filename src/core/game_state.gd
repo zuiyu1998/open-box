@@ -16,6 +16,18 @@ extends RefCounted
 var pending_boxes: Array[Box] = []
 var draw_index: int = 0
 
+## **开箱日志**（核心 §14.2.7）：每次成功兑现追加一条，**只增不减、顺序即下标**。
+##
+## 条目由 `GachaService.draw_log_entry()` 产出（恰好 6 键：
+## `box_id` / `seed` / `pool_snapshot` / `item_id` / `quality` / `is_void`），
+## 回答"历史上开过什么、当时的池子是什么样"——**实例列表回答"我现在有什么"**，
+## 两者分工见 `10-progression.md` §4.2。
+##
+## ★ **它是审计账，不是派生值**：`pool_snapshot` 是兑现那一刻的冻结副本，
+##   盒子被摧毁后这份结果再也算不出来 ⇒ **必须入档**（落盘归 10 / `SaveService`）。
+## ★ v0.61 起套系已删除，日志里**没有 `series_id`**（`box_id` 已能定位那个盒子）。
+var draw_log: Array[Dictionary] = []
+
 ## **v0.14 立、v0.18 改形态：玩家持有的设备**（设备是**开盒**与**装模块**的硬门槛）。
 ##
 ## ★★ **v0.18 / v0.19：每台 = `Device { device_id, level }`**（设备带**等级**）。
@@ -194,13 +206,17 @@ func has_device() -> bool:
 ##   **把所有盒子一次性摧毁**。
 ## ★ **键存在时一律用档里的值**（哪怕它是 `0`——那是"这个盒子已经用尽"，是合法状态）。
 ## ★ `schema_version` **不动**（仍是 v5）：这是"新增字段 + 载入补齐"，不是格式变更。
-static func box_from_dict(d: Dictionary) -> Box:
+##
+## ★ v0.86：`restore_occupancy = false` 时**不碰** `WarehouseService` 的盲盒占位账——
+##   供 `SaveService.decode()` 用：解码阶段必须**纯**（坏档不能污染当前这一局的占位），
+##   占位由 `SaveService.commit()` 统一重建。默认 `true` ⇒ 旧调用方行为不变。
+static func box_from_dict(d: Dictionary, restore_occupancy: bool = true) -> Box:
 	var backfill := 0
 	if not d.has("uses_remaining"):
 		# ★ v0.61：品质就在盒子档里 ⇒ 不再问注册表（套系已删除）
 		backfill = ItemConstants.box_uses(int(d.get("quality", 1)))
 	var b := Box.from_dict(d, backfill)
-	if b != null and b.location == ItemConstants.LOC_WAREHOUSE:
+	if b != null and restore_occupancy and b.location == ItemConstants.LOC_WAREHOUSE:
 		# ★ v0.26：读档时**按存档里的位置重建仓库占位**（不重新判定落位——位置是既成事实；
 		#   重新判定会把"仓库里的盒子"按当前容量重新分配，等于篡改存档）。
 		# ★ v0.85：还到它**原来那间**仓库

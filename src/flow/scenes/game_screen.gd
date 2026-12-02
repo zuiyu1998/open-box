@@ -7,6 +7,11 @@
 ##   · **公司 tab** → `src/company/scenes/company_page.tscn`（★ v0.39 归 14）
 ##   · **干员 tab** → `src/operator/scenes/operator_page.tscn`（★ v0.40 归 15）
 ##
+## ★ v0.87：**游戏内 Esc 菜单浮层**（`$MenuOverlay`，`src/flow/ui/game_menu_overlay.gd`）——
+##   **只在 Esc 按下时出现**，提供「存档」（转给 10 的 `GameSession.save()`）与
+##   「返回菜单」（转给 11 的 `FlowService.transition(menu)`）。本层只做接线与两个动作的落地，
+##   浮层本身只发信号、不碰存档与流程。
+##
 ## 纪律：只读为主；开盒 / 升级 / 买卖 / 出战切换的写入都在 01/04/13/14/15 的入口里；
 ## 本层不改 `GameState` / `ItemService` 的数据。
 ## `state` 由外部注入（`bind_state()`），未注入时从 `GameSession.state` 取（v0.28 的流程接入）。
@@ -43,11 +48,14 @@ const TAB_FONT_SIZE := GameTabs.FONT_SIZE
 @onready var _tabs: TabContainer = $Tabs
 @onready var _gold_lbl: Label = $TopBar/Gold
 @onready var _gem_lbl: Label = $TopBar/Gem
+## ★ v0.87：游戏内菜单浮层（**只在 Esc 按下时出现**；存档 + 返回菜单）。
+@onready var _menu_overlay: GameMenuOverlay = $MenuOverlay
 
 
 func _ready() -> void:
 	if state == null:
 		state = GameSession.state
+	_setup_menu_overlay()
 	_ensure_tabs()
 	# ★ v0.69：订阅"余额变了"——顶栏不必等切 tab（市场买入 / 公司买盒 / 开盒扣原石都即时反映）。
 	#   广播点是 `ItemService._apply_currency_delta()`（余额的唯一写入实现）。
@@ -225,3 +233,58 @@ func _fix_page_offset() -> void:
 func _queue_fix_page_offset() -> void:
 	# 延后一帧：等 `TabContainer` 自己这一轮的排序跑完，否则会被它覆盖回旧偏移
 	_fix_page_offset.call_deferred()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  ★ v0.87：Esc 菜单浮层（存档 / 返回菜单）
+# ══════════════════════════════════════════════════════════════════════════════
+
+## 接上浮层的三个信号。浮层**只发信号**，真正的动作在这里（写盘归 10、换场景归 11）。
+func _setup_menu_overlay() -> void:
+	if _menu_overlay == null:
+		push_warning("GameScreen: 缺少 MenuOverlay 节点——Esc 菜单不可用")
+		return
+	_menu_overlay.save_requested.connect(_on_overlay_save)
+	_menu_overlay.return_to_menu_requested.connect(_on_overlay_return)
+	_menu_overlay.resume_requested.connect(_on_overlay_resume)
+	_menu_overlay.close()
+
+
+## **Esc 是浮层的唯一开关**（用户裁决："浮层只在 Esc 按下时才会弹出"）。
+##
+## 用内置动作 `ui_cancel`（默认 = Escape）而不是硬编码键码 ⇒ 玩家改键后仍然有效。
+## `set_input_as_handled()` 把它吞掉：否则同一个 Esc 会继续传给页面 / 下一个节点，
+## 造成"开一次又关一次"。
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		if _menu_overlay == null:
+			return
+		_menu_overlay.toggle()
+		get_viewport().set_input_as_handled()
+
+
+## 「存档」：**只经 `GameSession.save()`**（10 的实现），本层不碰 `SaveService` 的细节。
+## 失败原因用 `SaveService.reason_text()` 翻成一行字，不自己解释原因码。
+func _on_overlay_save() -> void:
+	if _menu_overlay == null:
+		return
+	var ok := GameSession.save()
+	if ok:
+		_menu_overlay.set_status("已存档")
+		return
+	var res: Dictionary = GameSession.last_save_result
+	_menu_overlay.set_status("存档失败：%s" % SaveService.reason_text(res.get("reason", &"")))
+
+
+## 「返回菜单」：关掉浮层再走流程白名单（`FlowService.apply_scene()` 是唯一换场景入口）。
+## ★ **不自动存档**：写盘只发生在玩家显式按「存档」时（浮层里已有固定提示），
+##   隐式写盘会让"我到底存没存"变成一件说不清的事。
+func _on_overlay_return() -> void:
+	if _menu_overlay != null:
+		_menu_overlay.close()
+	FlowService.transition(FlowService.NODE_MENU)
+
+
+## 「继续游戏」：浮层已自行关闭；这里只留一个钩子（将来若要"关闭后刷新顶栏"接这里）。
+func _on_overlay_resume() -> void:
+	pass

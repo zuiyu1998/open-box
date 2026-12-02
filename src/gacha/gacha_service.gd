@@ -316,6 +316,12 @@ static func redeem(state: GameState, box: Box, gem_cost: int, seed_override: int
 	var destroyed := state.spend_use(box)
 	if destroyed:
 		PoolService.drop_cached_state(box.box_id)   # 盒子没了：清掉它的派生状态缓存
+
+	# ★ v0.86：**开箱日志入账**（核心 §14.2.7；落盘归 10 的 `SaveService`）。
+	#   · 走到这里说明**事务已成功、寿命已扣**——校验失败与事务失败**一条都不进日志**；
+	#   · 日志是**审计账**（"历史上开过什么、当时的池子是什么样"），只增不减、顺序即下标；
+	#   · `void` 同样入账（`is_void = true` + 空 `item_id`），否则"抽到空洞"不可复现、不可对账。
+	state.draw_log.append(draw_log_entry(r))
 	return r
 
 

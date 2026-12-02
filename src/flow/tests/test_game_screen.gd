@@ -58,6 +58,8 @@ func _ready() -> void:
 	await _test_company_page()
 	_reset_world()
 	await _test_operator_page()
+	_reset_world()
+	await _test_pause_overlay()
 	FlowService.auto_scene_change = true
 	var summary := "=== 结果：%d 通过 / %d 失败 ===" % [_pass, _fail]
 	print("\n" + summary)
@@ -1242,3 +1244,105 @@ func _test_layout_stable_across_box_switch() -> void:
 	ok(row.size.x <= mid.size.x + 0.5, "位子行没有溢出中栏（%.1f ≤ %.1f）" % [row.size.x, mid.size.x])
 	scr.queue_free()
 	await get_tree().process_frame
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  ★ v0.87：Esc 菜单浮层（存档 / 返回菜单；只在 Esc 按下时出现）
+# ══════════════════════════════════════════════════════════════════════════════
+
+func _test_pause_overlay() -> void:
+	print("— §3.9 Esc 菜单浮层（存档 / 返回菜单 / 只在 Esc 时出现）")
+	# 存档写到临时文件：**不碰玩家的真实档**（与 flow 测试同一纪律）
+	GameSession.save_path = "user://test_game_screen_save.json"
+	SaveService.delete_save(GameSession.save_path)
+
+	FlowService.reset_flow()
+	GameSession.state = GameState.new_game()
+	var scr = await _make_screen()
+	if scr == null:
+		return
+
+	var overlay: GameMenuOverlay = scr.get_node_or_null("MenuOverlay")
+	ok(overlay != null, "游戏场景里有 `MenuOverlay` 节点")
+	if overlay == null:
+		return
+	eq(scr.get_child(scr.get_child_count() - 1), overlay, "浮层是最后一个孩子（画在 tab 与顶栏之上）")
+	ok(not overlay.visible, "浮层**默认隐藏**（进游戏不会先弹出来）")
+	eq(overlay.mouse_filter, Control.MOUSE_FILTER_STOP, "浮层根节点拦截鼠标（隐藏时 Control 不参与输入）")
+
+	# Esc 的真实绑定：内置动作 `ui_cancel`（默认 = Escape）。不硬编码键码 ⇒ 玩家改键后仍然有效。
+	ok(InputMap.has_action("ui_cancel"), "内置动作 `ui_cancel` 存在")
+	var bound_to_escape := false
+	for ev in InputMap.action_get_events("ui_cancel"):
+		if ev is InputEventKey and (ev as InputEventKey).keycode == KEY_ESCAPE:
+			bound_to_escape = true
+	ok(bound_to_escape, "`ui_cancel` 默认绑定到 Escape（**Esc 就是它**）")
+
+	# ① **只有 Esc 会弹出**：别的输入一律不弹
+	var other := InputEventAction.new()
+	other.action = "ui_accept"
+	other.pressed = true
+	scr._unhandled_input(other)
+	ok(not overlay.is_open(), "非 Esc 输入**不会**弹出浮层")
+
+	FlowService.transition(FlowService.NODE_GAME, false)
+	eq(FlowService.current, FlowService.NODE_GAME, "前置：当前在游戏节点")
+
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	scr._unhandled_input(esc)
+	ok(overlay.is_open(), "**按下 Esc ⇒ 浮层弹出**")
+	eq(overlay.status_text(), GameMenuOverlay.SAVE_HINT, "打开时状态行给出「返回菜单前请先存档」的固定提示")
+
+	# 布局真的生效（不是"建了节点但尺寸为 0"）
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var panel: Control = overlay.get_node("Center/Panel")
+	ok(panel.size.x >= GameMenuOverlay.PANEL_MIN_WIDTH and panel.size.y > 0.0,
+		"面板被真正布局出来（宽 %.0f ≥ %.0f、高 %.0f）"
+			% [panel.size.x, GameMenuOverlay.PANEL_MIN_WIDTH, panel.size.y])
+
+	# ② 再按 Esc ⇒ 关闭（开关语义，不是只能开）
+	scr._unhandled_input(esc)
+	ok(not overlay.is_open(), "再按 Esc ⇒ 浮层关闭")
+
+	# ③ 「存档」：真的写盘（临时路径），状态行 = 已存档
+	scr._unhandled_input(esc)
+	ok(overlay.is_open(), "第三次 Esc ⇒ 重新打开")
+	overlay.save_button().pressed.emit()
+	eq(overlay.status_text(), "已存档", "存档成功 ⇒ 状态行「已存档」")
+	ok(SaveService.has_save(GameSession.save_path), "**存档文件真的写出来了**（不是只改了文案）")
+
+	# ④ 存档失败：路径不可写 ⇒ 状态行给原因（不静默）
+	GameSession.save_path = "user://no_such_dir/save.json"
+	overlay.save_button().pressed.emit()
+	ok(overlay.status_text().begins_with("存档失败："), "存档失败 ⇒ 状态行以「存档失败：」开头")
+	eq(overlay.status_text(), "存档失败：%s" % SaveService.reason_text(SaveService.R_WRITE_FAILED),
+		"失败原因 = 「存档写入失败」（UI 只翻译原因码）")
+	GameSession.save_path = "user://test_game_screen_save.json"
+
+	# ⑤ 「返回菜单」：流程真的回菜单，浮层关闭
+	overlay.return_button().pressed.emit()
+	eq(FlowService.current, FlowService.NODE_MENU, "**返回菜单 ⇒ 流程节点回到菜单**")
+	ok(not overlay.is_open(), "返回菜单时浮层关闭")
+
+	# ⑥ 「继续游戏」：只关闭浮层，不动流程
+	scr._unhandled_input(esc)
+	overlay.resume_button().pressed.emit()
+	ok(not overlay.is_open(), "「继续游戏」⇒ 浮层关闭")
+	eq(FlowService.current, FlowService.NODE_MENU, "「继续游戏」不改变流程节点")
+
+	# ⑦ 没有进行中的一局（回菜单后 state 被清掉）⇒ 存档给 no_session 文案
+	SaveService.delete_save(GameSession.save_path)     # 先清掉 ③ 写的那份，才能断言"没写空档"
+	GameSession.clear()
+	scr._unhandled_input(esc)
+	overlay.save_button().pressed.emit()
+	eq(overlay.status_text(), "存档失败：%s" % SaveService.reason_text(SaveService.R_NO_SESSION),
+		"没有进行中的一局 ⇒ 「存档失败：还没有进行中的游戏」")
+	ok(not FileAccess.file_exists(GameSession.save_path), "没有进行中的一局时**不写空档**")
+
+	scr.queue_free()
+	await get_tree().process_frame
+	SaveService.delete_save(GameSession.save_path)
+	GameSession.save_path = SaveService.SAVE_PATH

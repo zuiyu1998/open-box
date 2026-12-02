@@ -50,7 +50,8 @@ $scenes = @(
     'res://src/warehouse/tests/test_warehouse_service.tscn',
     'res://src/market/tests/test_market_service.tscn',
     'res://src/company/tests/test_company_service.tscn',
-    'res://src/operator/tests/test_operator_service.tscn'
+    'res://src/operator/tests/test_operator_service.tscn',
+    'res://src/save/tests/test_save_service.tscn'
 )
 $timeoutMs = 120000
 

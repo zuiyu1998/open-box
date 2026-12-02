@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3 uid="uid://cflowgame01"]
+[gd_scene load_steps=4 format=3 uid="uid://cflowgame01"]
 
 [ext_resource type="Script" path="res://src/flow/scenes/game_screen.gd" id="1_game"]
 [ext_resource type="Script" path="res://src/flow/ui/game_tabs.gd" id="2_tabs"]
+[ext_resource type="Script" path="res://src/flow/ui/game_menu_overlay.gd" id="3_overlay"]
 
 [node name="GameScreen" type="Control"]
 layout_mode = 3
@@ -53,3 +54,13 @@ theme_override_colors/font_color = Color(0.573, 0.784, 0.949, 1)
 theme_override_font_sizes/font_size = 20
 text = "原石 0"
 vertical_alignment = 1
+
+[node name="MenuOverlay" type="Control" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("3_overlay")

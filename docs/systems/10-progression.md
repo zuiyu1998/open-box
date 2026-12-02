@@ -426,6 +426,15 @@ COLLECTING ──(所有已解锁套系的 regular_count 个物品全部集齐)�
 
 ### 7.4 存档流程与版本迁移
 
+> **实现层（★ v0.86）**：本节的规则已由 **`16-save.md` / `src/save/save_service.gd`** 落地——
+> **信封 / 原子写 + 备份回退 / 两段式载入（先校验后提交）/ v5 → v6** 见该文档 §5 / §7；
+> **已实现的键集与本文件 §4.1 示例的偏离**（套系删除后 `item_pool.pool_item_ids` 整份落盘、
+> `progression.resources` 与 02 的 `currencies` 的搬移、`draw_log` 6 键、新增 13/14/15 三个块、
+> 顶层 `draw_index`）在 `16-save.md` §4.4 **逐条登记**。
+> **格式语义仍以本节为准**；**版本号数值与迁移步骤仍归本节**（`16` 只记录"实现成什么样"）。
+> ★ **v1–v4 未实现迁移**：v0.61 删除套系后，旧档的 `series_id` 再也解不出池子 ⇒ **拒绝载入**，
+> 不静默降级（`16-save.md` §5.4 / §11 Q2）。
+
 ```
 收集状态 ──▶ to_dict() ──▶ JSON.stringify(sort_keys = true) ──▶ 写 save.json.tmp
         ──▶ 备份旧档为 save.bak ──▶ 原子替换为 save.json

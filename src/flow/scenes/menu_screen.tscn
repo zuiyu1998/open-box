@@ -56,3 +56,17 @@ text = "存档"
 [node name="Settings" type="Button" parent="Buttons"]
 layout_mode = 2
 text = "设置"
+
+[node name="Status" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -96.0
+offset_bottom = -56.0
+grow_horizontal = 2
+grow_vertical = 0
+text = "没有可继续的存档"
+horizontal_alignment = 1
+vertical_alignment = 1

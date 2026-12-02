@@ -13,8 +13,8 @@
 ## 每格 `STOCK_PER_SLOT` 件、买价 = `sell_gold × BUY_PRICE_MULTIPLIER`。
 ##
 ## **确定性 / 测试**：`refresh()` 接受可选 `seed_override` 注入私有 RNG 种子；
-## 正常路径每次刷新用随机种子。**库存与时间戳本轮只入内存**（`to_save_dict` / `from_save_dict`
-## 只提供形状，等 `10` 的存档层落地后再接上）。
+## 正常路径每次刷新用随机种子。**库存与时间戳随存档落盘**（`to_save_dict` / `from_save_dict`
+## 由 10 的 `SaveService` 调用；★ v0.86 起三类上架清单都入档）。
 extends Node
 
 ## ★ v0.38：**刷新周期（秒）**——用户裁决"暂时为 6 小时"。
@@ -299,11 +299,14 @@ func sell_box(box_id: String) -> Dictionary:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  存档形状（★ v0.38：只提供形状，等 10 落地后接上）
+#  存档形状（★ v0.38 立、v0.86 补齐：物品 / 盲盒 / 模块三类上架都入档）
 # ══════════════════════════════════════════════════════════════════════════════
 
-## 存档形态：上架清单 + 上架时间戳。键序固定（往返字节级稳定依赖它）。
-## ★ 本轮**不真写盘**——存档文件 / 信封 / 版本归 10，尚未落地。
+## 存档形态：三类上架清单 + 上架时间戳。键序固定（往返字节级稳定依赖它）。
+##
+## ★ v0.86：`box_listings` / `module_listings` 一并入档——存档层（`SaveService`）已经落地，
+##   再"只提供形状"就等于**读档后上架盲盒与模块凭空消失**（玩家看不到它们，但刷新计时还在）。
+##   `box_listings` 用 `Box.to_dict()`（v0.61 起盒子自带池子，可独立还原）。
 func to_save_dict() -> Dictionary:
 	var arr: Array = []
 	for l in listings:
@@ -312,10 +315,31 @@ func to_save_dict() -> Dictionary:
 			"price": int(l["price"]),
 			"qty": int(l["qty"]),
 		})
-	return {"listings": arr, "refreshed_at_unix": refreshed_at_unix}
+	var boxes: Array = []
+	for b in box_listings:
+		if b != null:
+			boxes.append(b.to_dict())
+	var mods: Array = []
+	for m in module_listings:
+		mods.append({
+			"module_id": String(m.get("module_id", "")),
+			"price": int(m.get("price", 0)),
+			"qty": int(m.get("qty", 0)),
+		})
+	return {
+		"listings": arr,
+		"box_listings": boxes,
+		"module_listings": mods,
+		"refreshed_at_unix": refreshed_at_unix,
+	}
 
 
-## 从存档形状还原（**覆盖式**）。旧档缺段 → 空上架（下次 `ensure_fresh` 会立即刷）。
+## 从存档形状还原（**覆盖式**）。旧档缺段 → 空清单（下次 `ensure_fresh` 会立即刷）。
+##
+## ★ **上架盲盒 / 模块还原失败时跳过并告警，不拒绝整档**：它们是**市场库存**，
+##   不是玩家的持有物（买下才进仓库）——为一条坏的上架记录把整份存档判死，
+##   等于拿玩家的进度去赔市场的库存。玩家资产（实例 / 盒子 / 余额）的失败路径
+##   仍然是"整档拒绝"，见 `SaveService.decode()`。
 func from_save_dict(d: Dictionary) -> void:
 	listings.clear()
 	var arr = d.get("listings", [])
@@ -328,6 +352,29 @@ func from_save_dict(d: Dictionary) -> void:
 					"price": int(ed.get("price", 0)),
 					"qty": int(ed.get("qty", 0)),
 				})
+	box_listings.clear()
+	var boxes = d.get("box_listings", [])
+	if boxes is Array:
+		for e in (boxes as Array):
+			if not (e is Dictionary):
+				continue
+			var b := Box.from_dict(e)
+			if b == null:
+				push_warning("MarketService: 上架盲盒无法还原，已跳过（不影响玩家持有物）")
+				continue
+			box_listings.append(b)
+	module_listings.clear()
+	var mods = d.get("module_listings", [])
+	if mods is Array:
+		for e in (mods as Array):
+			if not (e is Dictionary):
+				continue
+			var md: Dictionary = e
+			module_listings.append({
+				"module_id": StringName(md.get("module_id", "")),
+				"price": int(md.get("price", 0)),
+				"qty": int(md.get("qty", 0)),
+			})
 	refreshed_at_unix = int(d.get("refreshed_at_unix", 0))
 
 

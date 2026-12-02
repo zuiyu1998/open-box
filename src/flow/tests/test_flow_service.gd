@@ -16,6 +16,10 @@ func _ready() -> void:
 	# ★ 无头测试**不能真换场景**（会销毁测试自身）⇒ 关掉自动换场景，只验状态机与节点内容
 	FlowService.auto_scene_change = false
 	FlowService.flow_changed.connect(_on_flow)
+	# ★ v0.86：存档系统已落地 ⇒ 把存档路径指到临时文件。否则菜单「继续」会读到玩家的真实档，
+	#   本测试"无档 ⇒ 置灰 + 拒绝"的前提就不成立了（也不能拿玩家存档做测试）。
+	GameSession.save_path = "user://test_flow_service_save.json"
+	SaveService.delete_save(GameSession.save_path)
 	_test_initial_and_whitelist()
 	_test_settings_roundtrip()
 	_test_signal_only_on_real_change()
@@ -23,6 +27,9 @@ func _ready() -> void:
 	await _test_menu_scene_content()
 	FlowService.auto_scene_change = true
 	FlowService.reset_flow()
+	# 收尾：删掉临时档，把路径还回生产值
+	SaveService.delete_save(GameSession.save_path)
+	GameSession.save_path = SaveService.SAVE_PATH
 	var summary := "=== 结果：%d 通过 / %d 失败 ===" % [_pass, _fail]
 	print("\n" + summary)
 	_lines.append(summary)
@@ -152,7 +159,12 @@ func _test_menu_scene_content() -> void:
 		if b == null:
 			continue
 		eq(b.text, texts[i], "按钮 `%s` 文案 = %s" % [names[i], texts[i]])
-		ok(not b.disabled, "按钮 `%s` 可点" % names[i])
+	# ★ v0.86：**「继续」的可用性由真实档位决定**（此前默认全可点，无档时点下去才发现读不到）
+	ok(menu.get_node("Buttons/Continue").disabled, "无档 ⇒ 「继续」置灰（v0.86：按真实档位初始化）")
+	for i in [1, 2, 3]:
+		ok(not (box.get_node(names[i]) as Button).disabled,
+			"按钮 `%s` 可点（不依赖有没有档）" % names[i])
+	eq(menu.status_text(), "没有可继续的存档", "状态行说明「无档可继续」")
 
 	print("— 按钮去向：新游戏 / 继续 → game；设置 → settings；存档 → 信号（归 10）")
 	FlowService.reset_flow()
@@ -179,6 +191,21 @@ func _test_menu_scene_content() -> void:
 	menu.get_node("Buttons/Save").pressed.emit()
 	eq(got_save.size(), 1, "**存档 ⇒ 发 `save_requested` 信号**（存档本身归 10）")
 	eq(FlowService.current, FlowService.NODE_MENU, "存档不改变流程节点")
+
+	# ★ v0.86：存档**真的写盘了**（临时路径）⇒「继续」变可用，且读档能还原这一局
+	eq(menu.status_text(), "已存档", "存档成功 ⇒ 状态行显示「已存档」")
+	ok(GameSession.has_save(), "存档文件存在（`has_save()` 为真）")
+	var saved_boxes := GameSession.state.box_count() if GameSession.state != null else -1
+	menu.refresh(GameSession.has_save())
+	ok(not menu.get_node("Buttons/Continue").disabled, "有档 ⇒ 「继续」可点")
+	FlowService.reset_flow()
+	GameSession.clear()
+	menu.get_node("Buttons/Continue").pressed.emit()
+	eq(FlowService.current, FlowService.NODE_GAME, "**有档 ⇒ 「继续」进游戏场景**")
+	ok(GameSession.state != null, "读档后这一局存在")
+	eq(GameSession.state.box_count() if GameSession.state != null else -1, saved_boxes,
+		"读档还原了盒子数（存档往返）")
+	FlowService.reset_flow()
 
 	print("— 「继续」不可用时：置灰 + 发 `continue_unavailable`，且不切节点")
 	var got_unavail := []
