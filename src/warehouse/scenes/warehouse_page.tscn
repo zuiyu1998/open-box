@@ -23,34 +23,18 @@ size_flags_vertical = 3
 theme_override_constants/separation = 16
 
 [node name="Left" type="VBoxContainer" parent="Columns"]
-custom_minimum_size = Vector2(200, 0)
+custom_minimum_size = Vector2(76, 0)
 layout_mode = 2
 theme_override_constants/separation = 8
-
-[node name="IndexTitle" type="Label" parent="Columns/Left"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "仓库索引"
 
 [node name="IndexList" type="VBoxContainer" parent="Columns/Left"]
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="RentSep" type="HSeparator" parent="Columns/Left"]
-
-[node name="RentTitle" type="Label" parent="Columns/Left"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "仓库租用"
-
-[node name="RentInfo" type="Label" parent="Columns/Left"]
-layout_mode = 2
-autowrap_mode = 3
-text = "—"
-
 [node name="RentButton" type="Button" parent="Columns/Left"]
+custom_minimum_size = Vector2(56, 56)
 layout_mode = 2
-text = "租用新仓库"
+tooltip_text = "租用新仓库"
 
 [node name="LeftSpacer" type="Control" parent="Columns/Left"]
 layout_mode = 2

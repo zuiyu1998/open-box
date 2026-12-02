@@ -294,9 +294,16 @@ func _test_warehouse_page() -> void:
 	ok(right.get_node_or_null("Scroll/Grid") != null, "右栏是物品网格")
 	var idx: VBoxContainer = left.get_node("IndexList")
 	eq(idx.get_child_count(), 1, "开局 1 间仓库 ⇒ 1 个索引项")
-	eq((idx.get_child(0) as Button).disabled, true, "当前那间置灰（已选中）")
-	ok((left.get_node("RentButton") as Button).text.find("5000") >= 0,
-		"租用按钮写明价格（%s）" % (left.get_node("RentButton") as Button).text)
+	# ★ v0.86：索引项是**图标按钮**（无文字），信息在 tooltip
+	var b0 := idx.get_child(0) as Button
+	eq(b0.text, "", "索引按钮**不写字**（图标化）")
+	ok(b0.get_child_count() >= 1 and b0.get_child(0) is WarehouseIcon, "索引按钮里是仓库图标")
+	eq(b0.disabled, true, "当前那间置灰（已选中）")
+	ok(b0.tooltip_text.find("仓库 1") >= 0, "tooltip 写明是第几间（%s）" % b0.tooltip_text)
+	var rent0 := left.get_node("RentButton") as Button
+	eq(rent0.text, "", "租用按钮**不写字**（图标化）")
+	ok(rent0.get_child_count() >= 1 and rent0.get_child(0) is WarehouseIcon, "租用按钮里是图标")
+	ok(rent0.tooltip_text.find("5000") >= 0, "tooltip 写明价格（%s）" % rent0.tooltip_text)
 
 	# 点"租用" ⇒ 金币扣掉、索引多一项、自动切到新仓
 	ItemService.grant_currency(ItemConstants.CURRENCY_GOLD, 5000, ItemConstants.CURRENCY_SOURCE_INIT)
@@ -309,8 +316,8 @@ func _test_warehouse_page() -> void:
 	eq(ItemService.currency_balance(ItemConstants.CURRENCY_GOLD), g0 - 5000, "扣 5000 金币")
 	eq(idx.get_child_count(), 2, "索引变成 2 项")
 	eq((idx.get_child(1) as Button).disabled, true, "自动切到新仓（新项置灰）")
-	ok((left.get_node("RentButton") as Button).text.find("15000") >= 0,
-		"下一间价格抬到 15000（%s）" % (left.get_node("RentButton") as Button).text)
+	ok((left.get_node("RentButton") as Button).tooltip_text.find("15000") >= 0,
+		"下一间价格抬到 15000（%s）" % (left.get_node("RentButton") as Button).tooltip_text)
 
 	# 右栏只画选中的那一间：新仓是空的
 	var s3: Dictionary = wh.get_node("Controller").snapshot()
@@ -957,7 +964,7 @@ func _test_tab_switch_refreshes() -> void:
 	scr.bind_state(st)
 	await get_tree().process_frame
 	var wh: Node = scr.page_node("WarehousePage")
-	var items_lbl: Label = wh.get_node("Items")
+	var items_lbl: Label = wh.get_node("Columns/Right/Items")
 
 	ok(String(items_lbl.text).find("还没有物品") >= 0, "前置：开局仓库无物品（View 已渲染）")
 

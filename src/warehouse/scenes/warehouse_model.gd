@@ -44,7 +44,7 @@ func _warehouses_block() -> Array[Dictionary]:
 			"used": used,
 			"capacity": ItemService.warehouse_capacity,
 			"current": wid == selected_warehouse,
-			"text": "仓库 %d　%d / %d" % [wid, used, ItemService.warehouse_capacity],
+			# ★ v0.86：界面只画图标，数字只进 tooltip ⇒ 这里不再提供展示文案
 		})
 	return out
 
