@@ -41,6 +41,8 @@ func _ready() -> void:
 	_reset_world()
 	await _test_wish_machine_open()
 	_reset_world()
+	await _test_result_overlay()
+	_reset_world()
 	await _test_wish_machine_layout()
 	_reset_world()
 	_reset_world()
@@ -445,14 +447,21 @@ func _test_wish_machine_open() -> void:
 	ok(String(s2["result"]).find("开盒完成") >= 0, "页面只报一句话（%s）" % s2["result"])
 	ok(String(s2["result"]).find("（") < 0 or String(s2["result"]).find("开出") < 0,
 		"页面上**没有**物品清单（清单只在浮层）")
-	# ★ v0.70：结果浮层自动弹出，列出条目
-	var res_ov: Control = wish.get_node("ResultOverlayLayer/ResultOverlay")
+	# ★ v0.88/v0.89：结果浮层自动弹出（左干员 / 右三角洲式容器；搜索 → 揭示；金币递增）
+	var res_ov: BoxResultOverlay = wish.get_node("ResultOverlayLayer/ResultOverlay")
 	eq(res_ov.visible, true, "开盒后**结果浮层自动弹出**")
 	ok((s2["open_items"] as Array).size() >= 0, "浮层数据可读（%d 条）" % (s2["open_items"] as Array).size())
 	ok(String(s2["open_note"]).find("共开") >= 0, "浮层顶部说明（%s）" % s2["open_note"])
-	var res_rows: VBoxContainer = wish.get_node("ResultOverlayLayer/ResultOverlay/Frame/Body/Scroll/Rows")
-	ok(res_rows.get_child_count() >= 1, "浮层里至少一行（%d）" % res_rows.get_child_count())
-	var res_close: Button = wish.get_node("ResultOverlayLayer/ResultOverlay/Frame/Body/CloseButton")
+	ok(res_ov.item_count() >= 1, "结果区至少一块物品（%d 块）" % res_ov.item_count())
+	eq(res_ov.revealed_count(), 0, "**所有物品先从「搜索中…」状态开始**")
+	eq(res_ov.gold_text(), "0 金币", "金币从 0 起算（递增之前）")
+	ok(res_ov.is_playing(), "搜索 / 递增动画在播")
+	res_ov.finish_now()
+	eq(res_ov.revealed_count(), res_ov.item_count(), "**全部物品都翻成了具体信息**")
+	eq(res_ov.displayed_total(), int(s2.get("open_total_value", 0)),
+		"金币数最终 = 合计价值（%d）" % res_ov.displayed_total())
+	ok(not res_ov.is_playing(), "播完后不再处于播放态")
+	var res_close: Button = res_ov.close_button()
 	res_close.pressed.emit()
 	await get_tree().process_frame
 	eq(res_ov.visible, false, "「关闭」收起结果浮层")
@@ -486,6 +495,141 @@ func _test_wish_machine_open() -> void:
 	var wish2: Node = scr2.page_node("WishPage")
 	eq(wish2.get_node("Controller").snapshot()["box_options"].size(), 1, "下拉**只列仓库里的盒子**（不含邮件那个）")
 	scr2.queue_free()
+	await get_tree().process_frame
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  ④c ★ v0.88/v0.89：开盒结果浮层
+#    左 = 干员数据 / 右 = 三角洲式容器（物品按尺寸占格 + 逐件搜索 + 每件标价）/
+#    全部搜完金币从 0 递增 / 全屏遮盖
+# ══════════════════════════════════════════════════════════════════════════════
+
+func _test_result_overlay() -> void:
+	print("— ★ v0.89 结果浮层：左干员 / 右三角洲式容器 / 搜索→揭示 / 金币递增 / 全屏遮盖")
+	_reset_world()
+	# 关掉干员出战 ⇒ 池子没有 BAN ⇒ void = 0 ⇒ 开 1 次必出物品（件数才可断言）
+	OperatorService.reset()
+	OperatorService.set_active(false)
+
+	var st := GameState.new_game()
+	_grant_test_boxes(st, 1)
+	var scr = await _make_screen()
+	if scr == null:
+		return
+	scr.bind_state(st)
+	await get_tree().process_frame
+	var wish: Node = scr.page_node("WishPage")
+	var ctrl: Node = wish.get_node("Controller")
+	var res_ov: BoxResultOverlay = wish.get_node("ResultOverlayLayer/ResultOverlay")
+	eq(res_ov.visible, false, "初始隐藏（Control 不可见 ⇒ 不参与输入）")
+
+	var one: Button = wish.get_node("Columns/Middle/OpenButtons/OpenOne")
+	one.pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var snap: Dictionary = ctrl.snapshot()
+
+	# ── ① 全屏遮盖 + 层级 ────────────────────────────────────────────────────
+	eq(res_ov.visible, true, "开盒后自动弹出")
+	ok(res_ov.covers_viewport(scr.get_viewport_rect().size),
+		"浮层（暗底 + 面板）铺满视口 %s" % str(scr.get_viewport_rect().size))
+	eq(res_ov.mouse_filter, Control.MOUSE_FILTER_STOP, "浮层根拦截鼠标")
+	eq((res_ov.get_node("Dim") as ColorRect).mouse_filter, Control.MOUSE_FILTER_STOP,
+		"暗底也拦截鼠标（**遮盖期间点不到下面的页面**）")
+	var layer: CanvasLayer = wish.get_node("ResultOverlayLayer")
+	ok(layer.layer > 13, "结果层盖在其他浮层之上（layer=%d）" % layer.layer)
+
+	# ── ② 左栏 = 干员的数据 ──────────────────────────────────────────────────
+	var left: Node = res_ov.get_node("Frame/Layout/Columns/Left")
+	ok(String((left.get_node("OperatorLevel") as Label).text).begins_with("Lv."),
+		"左栏显示干员等级（%s）" % (left.get_node("OperatorLevel") as Label).text)
+	eq((left.get_node("OperatorStatus") as Label).text, "未出战", "左栏显示干员出战状态")
+	ok(String((left.get_node("OperatorRoute") as Label).text).find("路线") >= 0, "左栏显示养成路线")
+	ok(String((left.get_node("SummaryOpened") as Label).text).find("开盒次数 1") >= 0,
+		"左栏摘要：开盒次数（%s）" % (left.get_node("SummaryOpened") as Label).text)
+	ok(String((left.get_node("SummaryGot") as Label).text).find("取得物品") >= 0, "左栏摘要：取得件数")
+
+	# ── ③ 右栏 = 三角洲式容器：物品按尺寸占格，先全部「搜索中…」──────────────
+	var grid: LootContainerGrid = res_ov.container()
+	eq(grid.columns, LootContainerGrid.COLUMNS, "容器按 %d 列格子陈列" % LootContainerGrid.COLUMNS)
+	eq(res_ov.item_count(), 1, "开 1 次 ⇒ 1 件物品 ⇒ 1 块")
+	eq(grid.searching_count(), 1, "**每件物品先处于「搜索中…」状态**")
+	eq(grid.block_label(0), LootContainerGrid.SEARCH_TEXT, "块上先写「搜索中…」")
+	eq(res_ov.revealed_count(), 0, "搜索之前 0 件是具体信息")
+	var blocks: Array = snap["open_blocks"]
+	var block: Dictionary = blocks[0]
+	eq(grid.block_size(0), block.get("size"), "物品按自己的尺寸占格（%s）" % str(block.get("size")))
+	eq(res_ov.gold_text(), "0 金币", "金币从 0 起算")
+	ok(res_ov.search_progress() < 1.0, "总搜索进度还没满（%.2f）" % res_ov.search_progress())
+	ok(res_ov.is_search_progress_visible(), "搜索时容器顶部有进度条")
+	ok(grid.rows() >= LootContainerGrid.MIN_ROWS,
+		"容器至少 %d 行（%d）" % [LootContainerGrid.MIN_ROWS, grid.rows()])
+
+	# ── ④ 逐件搜到 + 金币从 0 递增到合计价值（等它自己播完）──────────────────
+	var total := int(snap.get("open_total_value", 0))
+	ok(total > 0, "合计价值 = %d 金币" % total)
+	var seen_mid := false
+	var over_total := false
+	var last := 0
+	var waited := 0.0
+	while res_ov.is_playing() and waited < 8.0:
+		await get_tree().create_timer(0.05).timeout
+		waited += 0.05
+		var now: int = res_ov.displayed_total()
+		if now > total:
+			over_total = true
+		if now > last and now < total:
+			seen_mid = true
+		last = now
+	ok(not over_total, "递增过程中的数**从不越过**总值")
+	ok(not res_ov.is_playing(), "动画自行播完（%.2fs）" % waited)
+	eq(res_ov.displayed_total(), total, "**金币最终数 = 合计价值**")
+	ok(seen_mid or total <= 1, "金币数字确实在递增（观察到中间值）")
+	eq(res_ov.revealed_count(), res_ov.item_count(), "所有物品都已搜到")
+	eq(grid.block_label(0), String(block.get("name")), "块上换成真实物品名（%s）" % grid.block_label(0))
+	eq(grid.block_price(0), int(block.get("value", 0)), "块上标出金币价（%d）" % grid.block_price(0))
+	eq(res_ov.search_progress(), 1.0, "总搜索进度 = 100%")
+	ok(not res_ov.is_search_progress_visible(), "搜完后进度条收起")
+
+	# ── ⑤ Esc 由浮层自己吃掉（不把游戏菜单"从背后"打开）──────────────────────
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	scr.get_viewport().push_input(esc)
+	await get_tree().process_frame
+	eq(res_ov.visible, false, "Esc 收起结果浮层")
+	var menu: GameMenuOverlay = scr.get_node("MenuOverlay")
+	ok(not menu.is_open(), "结果浮层吞掉 Esc ⇒ **不会同时弹出游戏菜单**")
+
+	# ── ⑥ 再开一次（开启全部）：一件一块、互不重叠、「关闭」收起 ─────────────
+	var all_btn: Button = wish.get_node("Columns/Middle/OpenButtons/OpenAll")
+	all_btn.pressed.emit()
+	await get_tree().process_frame
+	eq(res_ov.visible, true, "可以再次开盒（浮层重播）")
+	eq(res_ov.revealed_count(), 0, "重播时又从「搜索中…」开始")
+	var opened := res_ov.item_count()
+	ok(opened >= 2, "开启全部 ⇒ 容器里有多件（%d 块）" % opened)
+	var blocks2: Array = ctrl.snapshot()["open_blocks"]
+	eq(blocks2.size(), opened, "**一件一块**：块数 == 开出件数")
+	var outside := false
+	var overlap := false
+	for i in opened:
+		var r: Rect2i = grid.block_cell_rect(i)
+		if r.position.x < 0 or r.position.x + r.size.x > grid.columns:
+			outside = true
+		for j in range(i + 1, opened):
+			if r.intersects(grid.block_cell_rect(j)):
+				overlap = true
+	ok(not outside, "所有块都落在容器列宽内")
+	ok(not overlap, "所有块**互不重叠**（三角洲式容器摆放）")
+	res_ov.finish_now()
+	eq(res_ov.revealed_count(), opened, "finish_now 一次搜完")
+	(res_ov.close_button() as Button).pressed.emit()
+	await get_tree().process_frame
+	eq(res_ov.visible, false, "「关闭」收起结果浮层")
+
+	OperatorService.reset()
+	scr.queue_free()
 	await get_tree().process_frame
 
 

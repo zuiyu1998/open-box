@@ -1,8 +1,9 @@
-[gd_scene load_steps=5 format=3 uid="uid://cflowwish01"]
+[gd_scene load_steps=6 format=3 uid="uid://cflowwish01"]
 
 [ext_resource type="Script" uid="uid://xknl5ntfg23a" path="res://src/flow/scenes/wish_machine_view.gd" id="1_view"]
 [ext_resource type="Script" uid="uid://cjhbk34332n2r" path="res://src/flow/scenes/wish_machine_controller.gd" id="2_ctrl"]
 [ext_resource type="Script" path="res://src/flow/ui/box_icon.gd" id="3_boxicon"]
+[ext_resource type="Script" path="res://src/flow/ui/box_result_overlay.gd" id="4_result"]
 
 [sub_resource type="StyleBoxFlat" id="ov_panel"]
 content_margin_left = 22.0
@@ -198,7 +199,7 @@ theme_override_constants/separation = 8
 script = ExtResource("2_ctrl")
 
 [node name="ResultOverlayLayer" type="CanvasLayer" parent="."]
-layer = 11
+layer = 20
 
 [node name="ResultOverlay" type="Control" parent="ResultOverlayLayer"]
 visible = false
@@ -208,55 +209,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-
-[node name="Backdrop" type="ColorRect" parent="ResultOverlayLayer/ResultOverlay"]
-layout_mode = 0
-anchor_right = 1.0
-anchor_bottom = 1.0
-color = Color(0, 0, 0, 0.55)
-
-[node name="Frame" type="PanelContainer" parent="ResultOverlayLayer/ResultOverlay"]
-layout_mode = 0
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -360.0
-offset_top = -260.0
-offset_right = 360.0
-offset_bottom = 260.0
-grow_horizontal = 2
-grow_vertical = 2
-
-[node name="Body" type="VBoxContainer" parent="ResultOverlayLayer/ResultOverlay/Frame"]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="Title" type="Label" parent="ResultOverlayLayer/ResultOverlay/Frame/Body"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 22
-text = "开盒结果"
-
-[node name="Note" type="Label" parent="ResultOverlayLayer/ResultOverlay/Frame/Body"]
-layout_mode = 2
-autowrap_mode = 3
-
-[node name="Scroll" type="ScrollContainer" parent="ResultOverlayLayer/ResultOverlay/Frame/Body"]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="Rows" type="VBoxContainer" parent="ResultOverlayLayer/ResultOverlay/Frame/Body/Scroll"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 6
-
-[node name="Foot" type="Label" parent="ResultOverlayLayer/ResultOverlay/Frame/Body"]
-layout_mode = 2
-autowrap_mode = 3
-
-[node name="CloseButton" type="Button" parent="ResultOverlayLayer/ResultOverlay/Frame/Body"]
-layout_mode = 2
-text = "关闭"
+script = ExtResource("4_result")
 
 [node name="BoxOverlayLayer" type="CanvasLayer" parent="."]
 layer = 13

@@ -56,11 +56,10 @@ var _selected_box: int = 0
 ## ★ v0.50：池子数据浮层（用 `CanvasLayer` 承载，容器的排版不会碰到它）
 @onready var _pool_data_btn: Button = $Columns/Middle/ModuleSection/ModuleButtons/PoolDataButton
 @onready var _overlay: Control = $PoolOverlayLayer/PoolOverlay
-@onready var _res_overlay: Control = $ResultOverlayLayer/ResultOverlay
-@onready var _res_note: Label = $ResultOverlayLayer/ResultOverlay/Frame/Body/Note
-@onready var _res_rows: VBoxContainer = $ResultOverlayLayer/ResultOverlay/Frame/Body/Scroll/Rows
-@onready var _res_foot: Label = $ResultOverlayLayer/ResultOverlay/Frame/Body/Foot
-@onready var _res_close: Button = $ResultOverlayLayer/ResultOverlay/Frame/Body/CloseButton
+## ★ v0.88：**开盒结果浮层**（`src/flow/ui/box_result_overlay.gd`）——
+##   左干员数据 / 右仓库式结果陈列 / 逐件"查询中…"→揭示 / 金币从 0 递增。
+##   本类只转发：数据由 Model 算好，浮层自己只画、只播动画。
+@onready var _res_overlay: BoxResultOverlay = $ResultOverlayLayer/ResultOverlay
 # ★ v0.78：模块选择浮层（点空位后弹出）
 @onready var _mod_overlay: Control = $ModuleOverlayLayer/ModuleOverlay
 @onready var _mod_note: Label = $ModuleOverlayLayer/ModuleOverlay/Frame/Body/Note
@@ -90,8 +89,6 @@ var _chip_net: Label = null
 
 
 func _ready() -> void:
-	if _res_close != null:
-		_res_close.pressed.connect(func() -> void: hide_result_overlay())
 	if _mod_close != null:
 		_mod_close.pressed.connect(func() -> void: hide_module_overlay())
 	_build_info_chips()
@@ -261,49 +258,32 @@ func _render_pool_table(rows) -> void:
 		_ov_rows.add_child(row)
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  ★ v0.70：开盒结果浮层（用户裁决：结果不再占版面，改用浮层）
+#  ★ v0.88/v0.89：开盒结果浮层（用户裁决）
+#    · 左 = 干员的数据；右 = 开盒结果，**三角洲式容器**（物品按尺寸占格、逐件搜索）；
+#    · 每件先从「搜索中…」开始，逐一揭示成具体信息（名称 / 图像 / 金币价）；
+#    · 全部揭示后算合计价值，金币数字从 0 递增到总值（带光晕 / 圆环 / 金屑特效）；
+#    · 浮层全屏遮盖页面，显示期间挡住所有输入。
+#  本类只转发——渲染与动画都在 `BoxResultOverlay`（`src/flow/ui/box_result_overlay.gd`）。
 # ══════════════════════════════════════════════════════════════════════════════
 
-## 打开结果浮层。`items` = `[{name, quality, count, mailed}, …]`，`foot` = 合计行。
-func show_result_overlay(items, note: String, foot: String) -> void:
-	_res_note.text = note
-	_res_foot.text = foot
-	for ch in _res_rows.get_children():
-		_res_rows.remove_child(ch)
-		ch.queue_free()
-	var arr: Array = items if items is Array else []
-	if arr.is_empty():
-		var empty := Label.new()
-		empty.text = "（这一轮没有开出物品）"
-		_res_rows.add_child(empty)
-	else:
-		for it in arr:
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 12)
-			var nm := Label.new()
-			nm.text = String(it.get("name", ""))
-			nm.custom_minimum_size = Vector2(300, 0)
-			nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			row.add_child(nm)
-			var q := Label.new()
-			q.text = String(it.get("quality", ""))
-			q.custom_minimum_size = Vector2(70, 0)
-			row.add_child(q)
-			var cnt := Label.new()
-			cnt.text = "×%d%s" % [int(it.get("count", 1)), "（邮件）" if bool(it.get("mailed", false)) else ""]
-			cnt.custom_minimum_size = Vector2(110, 0)
-			cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			row.add_child(cnt)
-			_res_rows.add_child(row)
-	_res_overlay.visible = true
+## 播放一次开盒结果。数据全部由 Model 算好：
+## `items` = `open_blocks`（**一件一块**）；`note` = `open_note`；
+## `foot` = `open_foot`（邮件提示）；`total_value` = `open_total_value`；
+## `operator` = 快照的 `operator` 块；`summary` = `open_summary`。
+func show_result_overlay(items, note: String, foot: String, total_value: int = 0,
+		operator: Dictionary = {}, summary: Dictionary = {}) -> void:
+	if _res_overlay == null:
+		return
+	_res_overlay.play(items if items is Array else [], note, foot, total_value, operator, summary)
 
 
 func hide_result_overlay() -> void:
-	_res_overlay.visible = false
+	if _res_overlay != null:
+		_res_overlay.close()
 
 
 func is_result_overlay_visible() -> bool:
-	return _res_overlay.visible
+	return _res_overlay != null and _res_overlay.visible
 
 ## ★ v0.78：把每个位子渲染成一个按钮（空位可点 ⇒ 发 `slot_clicked(slot)`）。
 func _render_slot_buttons(items) -> void:

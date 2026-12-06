@@ -24,12 +24,21 @@ var state: GameState = null
 var open_result: String = ""
 
 ## ★ v0.70：**开盒结果的结构化副本**（浮层按它渲染）。每次 `open()` 重置。
-## 元素：`{name, quality, count, mailed}`——同一物品出现多次会合并计数。
+## ★ v0.88：每件物品补上**仓库陈列需要的字段**——
+## `{item_id, name, quality(品质名，兼容旧键), quality_no, count, mailed, size, value, icon,
+##   category, category_name}`。同一物品出现多次会合并计数。
 var open_items: Array[Dictionary] = []
 ## 浮层顶部的一句话（"3 连开出 2 件、void 1 次"）
 var open_note: String = ""
-## 浮层底部合计（件数 / 金币价值）
+## 浮层底部的一句话（★ v0.88：只写"哪些进了邮件"；合计价值由金币数字递增展示）
 var open_foot: String = ""
+## ★ v0.88：本次开盒的**合计价值（金币）**——金币数字从 0 递增到它。
+var open_total_value: int = 0
+## ★ v0.88：本次开盒摘要 `{opened, got, voids, mailed, box_quality}`（浮层左栏"本次开盒"段）。
+var open_summary: Dictionary = {}
+## ★ v0.89：**一件一块**的战利品清单（三角洲式容器陈列用）——同种物品出现两次就是两块。
+## 元素：`{item_id, name, quality_no, quality_name, size, value, icon, mailed, category, category_name}`。
+var open_blocks: Array[Dictionary] = []
 
 ## ★ v0.51：**浮层表格的排序**。0 = 池内顺序，1 = 概率降序，2 = 价值降序，3 = 售价降序。
 ## 存在 Model 而不是 View：它是**表格数据的口径**（同一份数据的不同呈现顺序），
@@ -72,6 +81,9 @@ func snapshot(box_index: int = -1) -> Dictionary:
 		"open_items": open_items,
 		"open_note": open_note,
 		"open_foot": open_foot,
+		"open_total_value": open_total_value,
+		"open_summary": open_summary,
+		"open_blocks": open_blocks,
 			"box_uses": "剩余开盒次数 —", "box_expectation": "期望 —",
 		"uses_text": "—", "gross_text": "—", "net_text": "—",
 			"expectation_gold_per_open": 0.0, "expectation_module_cost": 0,
@@ -134,6 +146,9 @@ func snapshot(box_index: int = -1) -> Dictionary:
 		"open_items": open_items,
 		"open_note": open_note,
 		"open_foot": open_foot,
+		"open_total_value": open_total_value,
+		"open_summary": open_summary,
+		"open_blocks": open_blocks,
 		"box_uses": stats["uses"], "box_expectation": stats["expectation"],
 		# ★ v0.81：右栏三张数字卡（只吃"值"；说明文字在卡片 caption 里）
 		"uses_text": "%d 次" % int(stats.get("uses_value", 0)),
@@ -395,6 +410,14 @@ func upgrade() -> void:
 ## 开盒：`times` 连开（同一选中盒子）。`box_index` 是 View 的选中项下标。
 ## **`times <= 0` = 把该盒剩余次数全部开完**（右栏「开启全部」）。
 func open(times: int, box_index: int) -> void:
+	# ★ v0.88：每次开盒都重置结构化结果——**失败时也不留上一轮的脏数据**
+	#   （否则浮层会把上一轮的结果当成这一轮的播出来）。
+	open_items.clear()
+	open_note = ""
+	open_foot = ""
+	open_total_value = 0
+	open_summary = {}
+	open_blocks.clear()
 	if state == null:
 		open_result = "尚未开局"
 		return
@@ -416,7 +439,7 @@ func open(times: int, box_index: int) -> void:
 	var voids := 0
 	var mailed := 0
 	var opened := 0
-	var agg: Dictionary = {}          # item_id -> {name, quality, count, mailed}
+	var agg: Dictionary = {}          # item_id -> 浮层用的物品块（★ v0.88 带尺寸 / 图像 / 单价）
 	var total_value := 0
 	for _i in wanted:
 		var r := DeviceService.redeem(state, box)
@@ -445,16 +468,38 @@ func open(times: int, box_index: int) -> void:
 				hit.append("%s → 邮件" % iname)
 			else:
 				hit.append(iname)
-			# ★ v0.70：结构化聚合（浮层用）
+			# ★ v0.70：结构化聚合（浮层用）；★ v0.88 补仓库陈列需要的字段
 			var key := String(r.item_id)
 			if not agg.has(key):
+				var cat := ItemCatalog.get_category(d.category) if d != null else null
 				agg[key] = {
+					"item_id": key,
 					"name": d.display_name if d != null else String(r.item_id),
+					# 兼容旧键：`quality` = 品质名（字符串）；结构化数值在 `quality_no`
 					"quality": ItemConstants.quality_name(d.quality if d != null else 1),
+					"quality_no": d.quality if d != null else 1,
 					"count": 0,
 					"mailed": bool(r.mailed),
+					# 仓库式陈列：块的形状 = 尺寸；图像优先用贴图（当前内容为空 ⇒ 走代码画的徽记）
+					"size": d.size if d != null else Vector2i.ONE,
+					"value": d.value if d != null else 0,
+					"icon": d.icon if d != null else null,
+					"category": String(d.category) if d != null else "",
+					"category_name": cat.display_name if cat != null else "",
 				}
 			agg[key]["count"] = int(agg[key]["count"]) + 1
+			# ★ v0.89：**一件一块**（三角洲式容器里同种物品也是两件分开摆）
+			open_blocks.append({
+				"item_id": key,
+				"name": d.display_name if d != null else String(r.item_id),
+				"quality_no": d.quality if d != null else 1,
+				"quality_name": ItemConstants.quality_name(d.quality if d != null else 1),
+				"size": d.size if d != null else Vector2i.ONE,
+				"value": d.value if d != null else 0,
+				"icon": d.icon if d != null else null,
+				"mailed": bool(r.mailed),
+				"category": String(d.category) if d != null else "",
+			})
 			total_value += int(d.value) if d != null else 0
 
 	var head := "开出：" if opened == 1 else "%d 连开出 %d 件：" % [opened, hit.size()]
@@ -476,10 +521,18 @@ func open(times: int, box_index: int) -> void:
 			return int(a["count"]) > int(b["count"])
 		return String(a["name"]) < String(b["name"]))
 	open_note = "共开 %d 次 · 得到 %d 件 · void %d 次" % [opened, hit.size(), voids]
-	open_foot = "合计价值 ≈ %d 金币%s" % [
-		total_value,
-		"" if mailed == 0 else "；其中 %d 件存入邮件" % mailed,
-	]
+	# ★ v0.88：合计价值单独给出（浮层用它把金币数字从 0 递增到总值）；
+	#   `open_foot` 只留"哪些进了邮件"，不再重复写一遍总数。
+	open_total_value = total_value
+	open_foot = "" if mailed == 0 else "其中 %d 件因仓库放不下，已存入邮件" % mailed
+	open_summary = {
+		"opened": opened,
+		"got": hit.size(),
+		"voids": voids,
+		"mailed": mailed,
+		# ★ v0.89：容器标题用（"开盒所得 · 品质 N 盲盒"）
+		"box_quality": box.quality,
+	}
 
 
 ## ★ v0.78：**点空位 → 选模块**——直接按 (位子, 模块 id) 镶嵌（不再有"选中项"中间态）。

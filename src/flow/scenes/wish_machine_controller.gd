@@ -76,8 +76,16 @@ func _on_open(times: int) -> void:
 	model.open(times, view.selected_index)
 	refresh()
 	# ★ v0.70：**结果改用浮层**（版面里不再有"生成物品"段）
-	if not model.open_items.is_empty() or String(model.open_note) != "":
-		view.show_result_overlay(model.open_items, model.open_note, model.open_foot)
+	# ★ v0.88：浮层要的东西一起给——合计价值（金币递增到它）、干员数据（左栏）、开盒摘要。
+	# ★ v0.89：结果按**一件一块**给（`open_blocks`），浮层按三角洲式容器摆进格子。
+	if not model.open_blocks.is_empty() or String(model.open_note) != "":
+		var snap := model.snapshot(view.selected_index)
+		view.show_result_overlay(
+			model.open_blocks, model.open_note, model.open_foot,
+			model.open_total_value,
+			snap.get("operator", {}) as Dictionary,
+			model.open_summary,
+		)
 
 
 var _pending_slot: int = -1          # ★ v0.78：刚才点的那个空位
