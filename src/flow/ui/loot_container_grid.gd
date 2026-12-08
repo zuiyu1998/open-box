@@ -33,6 +33,8 @@ const INSET := 3.0
 const MIN_ROWS := 4
 ## 搜索态文案（测试与 UI 共用同一份字面）。
 const SEARCH_TEXT := "搜索中…"
+## 还没轮到搜索的块（和"正在搜"区分开，避免所有块都写 0% 像卡住）。
+const PENDING_TEXT := "待搜索"
 
 ## 列数 / 格宽（可在构造后改，供小屏或测试用）。
 var columns := COLUMNS
@@ -48,7 +50,8 @@ var _last_progress := -1.0
 
 
 func _init() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# PASS（不是 IGNORE）：悬停时要能出 tooltip；它不抢点击，所以不影响外层按钮
+	mouse_filter = Control.MOUSE_FILTER_PASS
 	set_process(false)
 
 
@@ -237,13 +240,56 @@ func block_size(index: int) -> Vector2i:
 	return Vector2i(r.size.x, r.size.y)
 
 
-## 块上显示的字：搜索态 = 「搜索中…」；揭示后 = 物品名。
+## 块上显示的字：待搜索 = 「待搜索」；正在搜 = 「搜索中…」；揭示后 = 物品名。
 func block_label(index: int) -> String:
 	if index < 0 or index >= _blocks.size():
 		return ""
 	var b: Dictionary = _blocks[index]
 	var item: Dictionary = b["item"]
-	return String(item.get("name", "")) if bool(b["revealed"]) else SEARCH_TEXT
+	if bool(b["revealed"]):
+		return String(item.get("name", ""))
+	return PENDING_TEXT if _block_progress(index) <= 0.001 else SEARCH_TEXT
+
+
+## 第 `index` 块的搜索进度（0..1；已揭示 = 1）。
+func _block_progress(index: int) -> float:
+	if index < 0 or index >= _blocks.size():
+		return 0.0
+	var b: Dictionary = _blocks[index]
+	if bool(b["revealed"]):
+		return 1.0
+	return clampf((_elapsed - float(b["start"])) / maxf(float(b["duration"]), 0.001), 0.0, 1.0)
+
+
+## 悬停提示：未搜到只说状态，搜到后给名称 / 尺寸 / 金币价（长名字被裁时靠它）。
+func _get_tooltip(at_position: Vector2) -> String:
+	var index := _block_at(at_position)
+	if index < 0:
+		return ""
+	var b: Dictionary = _blocks[index]
+	if not bool(b["revealed"]):
+		return PENDING_TEXT if _block_progress(index) <= 0.001 else SEARCH_TEXT
+	var item: Dictionary = b["item"]
+	var mail := "（已存入邮件）" if bool(item.get("mailed", false)) else ""
+	return "%s\n%d×%d · %d 金币%s" % [
+		String(item.get("name", "")),
+		int(b["w"]), int(b["h"]),
+		int(item.get("value", 0)),
+		mail,
+	]
+
+
+func _block_at(at_position: Vector2) -> int:
+	if cell <= 0.0:
+		return -1
+	var col := int(floor(at_position.x / cell))
+	var row := int(floor(at_position.y / cell))
+	for i in _blocks.size():
+		var b: Dictionary = _blocks[i]
+		if col >= int(b["x"]) and col < int(b["x"]) + int(b["w"]) \
+				and row >= int(b["y"]) and row < int(b["y"]) + int(b["h"]):
+			return i
+	return -1
 
 
 ## 块上显示的金币价（搜索态也会返回，但**不画**）。
@@ -354,11 +400,13 @@ func _draw_searching(rect: Rect2, b: Dictionary, base: Color, font: Font) -> voi
 	if font == null:
 		return
 	var fs := UiTokens.FONT_S
+	var label := PENDING_TEXT if p <= 0.001 else SEARCH_TEXT
 	draw_string(font, Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 - 2.0),
-		SEARCH_TEXT, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, fs, UiTokens.TEXT_DIM)
-	draw_string(font, Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + 16.0),
-		"%d%%" % int(round(p * 100.0)), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, fs - 2,
-		Color(base.r, base.g, base.b, 0.9))
+		label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, fs, UiTokens.TEXT_DIM)
+	if p > 0.001:
+		draw_string(font, Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + 16.0),
+			"%d%%" % int(round(p * 100.0)), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, fs - 2,
+			Color(base.r, base.g, base.b, 0.9))
 
 
 ## 品质徽记（没有贴图时的"图像"）：菱形 + 物品名首字。

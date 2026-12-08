@@ -25,6 +25,10 @@ func _ready() -> void:
 	_reset_world()
 	await _test_structure()
 	_reset_world()
+	await _test_scene_background()
+	_reset_world()
+	await _test_tab_selection_fx()
+	_reset_world()
 	await _test_tab_style_survives_first_layout()
 	_reset_world()
 	await _test_page_top_gap()
@@ -42,6 +46,8 @@ func _ready() -> void:
 	await _test_wish_machine_open()
 	_reset_world()
 	await _test_result_overlay()
+	_reset_world()
+	await _test_open_gating()
 	_reset_world()
 	await _test_wish_machine_layout()
 	_reset_world()
@@ -215,7 +221,91 @@ func _test_structure() -> void:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  ①b 右上角：金币 / 原石（★ v0.43）
+#  ①a 场景背景（★ v0.91：明亮蓝）
+# ══════════════════════════════════════════════════════════════════════════════
+
+func _test_scene_background() -> void:
+	print("— ★ v0.91 游戏场景背景：明亮蓝、全屏、不吃输入")
+	var st := GameState.new_game()
+	var scr = await _make_screen()
+	if scr == null:
+		return
+	scr.bind_state(st)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var bg := scr.get_node_or_null("Background") as ColorRect
+	ok(bg != null, "场景里有 `Background` 节点")
+	if bg == null:
+		scr.queue_free()
+		await get_tree().process_frame
+		return
+	eq(bg.color, UiTokens.SCENE_BG, "背景色 = UiTokens.SCENE_BG（深紫）")
+	eq(bg.mouse_filter, Control.MOUSE_FILTER_IGNORE, "背景**不吃鼠标**（不挡页面交互）")
+	eq(bg.get_index(), 0, "背景是第一个孩子（画在最底层）")
+	ok(bg.size.distance_to(scr.get_viewport_rect().size) < 1.0,
+		"背景铺满视口（%s）" % str(bg.size))
+	var tabs: TabContainer = scr.get_node("Tabs")
+	ok(tabs.get_theme_stylebox("panel") is StyleBoxEmpty,
+		"TabContainer 面板被换成透明 StyleBox ⇒ 背景透出来")
+	scr.queue_free()
+	await get_tree().process_frame
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  ①c tab 选中效果与滑动动画（★ v0.92）
+# ══════════════════════════════════════════════════════════════════════════════
+
+func _test_tab_selection_fx() -> void:
+	print("— ★ v0.92 tab 选中效果：下划线滑动 / 扫光 / 悬停")
+	var st := GameState.new_game()
+	var scr = await _make_screen()
+	if scr == null:
+		return
+	scr.bind_state(st)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var tabs: GameTabs = scr.get_node("Tabs")
+	var bar: TabBar = tabs.get_tab_bar()
+	var fx: TabSelectionFx = tabs.selection_fx()
+	ok(fx != null, "TabBar 上挂了选中指示器")
+	if fx == null:
+		scr.queue_free()
+		await get_tree().process_frame
+		return
+	eq(fx.mouse_filter, Control.MOUSE_FILTER_IGNORE, "指示器不吃鼠标")
+	eq(fx.selected_index, 0, "初始选中的是第 0 个 tab")
+	var r0 := bar.get_tab_rect(0)
+	ok(absf(fx.indicator_x - (r0.position.x + TabSelectionFx.INSET)) < 1.0,
+		"下划线与第 0 个 tab 对齐（%.1f）" % fx.indicator_x)
+	ok(absf(fx.indicator_w - (r0.size.x - TabSelectionFx.INSET * 2.0)) < 1.0,
+		"下划线宽度贴住第 0 个 tab")
+
+	var sb := bar.get_theme_stylebox("tab_selected") as StyleBoxFlat
+	ok(sb != null, "tab_selected 是 StyleBoxFlat（可定制）")
+	ok(sb != null and sb.bg_color.a > 0.5, "选中 tab 有实底（不再靠默认主题）")
+	ok(sb != null and sb.corner_radius_top_left > 0, "选中 tab 只有上圆角")
+
+	# 切换 ⇒ 滑动动画
+	tabs.current_tab = 1
+	await get_tree().process_frame
+	eq(fx.selected_index, 1, "指示器目标切到第 1 个")
+	ok(fx.is_animating(), "切 tab 触发下划线滑动动画")
+	await get_tree().create_timer(0.3).timeout
+	ok(not fx.is_animating(), "动画在 0.3s 内结束")
+	var r1 := bar.get_tab_rect(1)
+	ok(absf(fx.indicator_x - (r1.position.x + TabSelectionFx.INSET)) < 1.0,
+		"动画结束后对齐第 1 个 tab")
+	ok(absf(fx.indicator_w - (r1.size.x - TabSelectionFx.INSET * 2.0)) < 1.0,
+		"宽度也贴住第 1 个 tab")
+
+	scr.queue_free()
+	await get_tree().process_frame
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  ①d 右上角：金币 / 原石（★ v0.43）
 # ══════════════════════════════════════════════════════════════════════════════
 
 func _test_top_bar_currency() -> void:
@@ -370,7 +460,7 @@ func _test_warehouse_page() -> void:
 # ══════════════════════════════════════════════════════════════════════════════
 
 func _test_wish_machine_device() -> void:
-	print("— §3.2 许愿机 = 设备的名字：显示与升级")
+	print("— §3.2 许愿机 = 设备：快照数据与升级（★ v0.93 顶部 Header 已删除）")
 	var st := GameState.new_game()
 	var scr = await _make_screen()
 	scr.bind_state(st)
@@ -379,26 +469,38 @@ func _test_wish_machine_device() -> void:
 	var ctrl: Node = wish.get_node("Controller")
 	var s: Dictionary = ctrl.snapshot()
 
-	eq(s["device_name"], "许愿机", "★ 设备名就是「许愿机」")
-	ok(String(s["level"]).find("Lv.1 / Lv.3") >= 0, "等级行（%s）" % s["level"])
-	ok(String(s["effect"]).find("可开盲盒品质") >= 0, "显示本级效果：可开盲盒品质上限（%s）" % s["effect"])
-	ok(String(s["effect"]).find("开盒成本") >= 0, "显示本级效果：开盒折扣（%s）" % s["effect"])
-	eq(s["gem"], "原石 10000", "显示原石余额（开局 10000）")
+	# ★ v0.93：顶层 Header 删除；设备名 / 等级 / 效果 / 原石只留在快照（供逻辑用），不再显示
+	ok(wish.get_node_or_null("Header") == null, "**顶层 Header 已删除**")
+	ok(wish.get_node_or_null("Sep") == null, "Header 下的分隔线也删了")
+	eq(s["device_name"], "许愿机", "快照仍提供设备名（数据层）")
+	ok(String(s["level"]).find("Lv.1 / Lv.3") >= 0, "快照仍提供等级（%s）" % s["level"])
+	ok(String(s["effect"]).find("可开盲盒品质") >= 0, "快照仍提供本级效果（%s）" % s["effect"])
+	ok(String(s["effect"]).find("开盒成本") < 0,
+		"满折扣（100%%）不写成本百分比——实际价格在开盒按钮上（%s）" % s["effect"])
+	eq(s["gem"], "原石 10000", "快照仍提供原石余额（数据层）")
 	ok(String(s["upgrade_text"]).find("升级（40 原石）") >= 0, "升级价取自 04（%s）" % s["upgrade_text"])
 	eq(s["upgrade_disabled"], false, "原石够 ⇒ 升级可点")
 	eq(s["open_disabled"], true, "没有盒子 ⇒ 两个开盒按钮都置灰")
 
-	print("— §3.2 升级：真扣原石、真升等级、面板跟着刷新")
+	var btn := wish.get_node_or_null("Columns/Right/UpgradeButton") as Button
+	ok(btn != null, "「升级」按钮移到了**右栏底部**")
+	if btn == null:
+		scr.queue_free()
+		await get_tree().process_frame
+		return
+	ok(String(btn.text).find("40 原石") >= 0, "按钮自带价格（%s）" % btn.text)
+
+	print("— §3.2 升级：真扣原石、真升等级、快照跟着刷新")
 	var gem_before := ItemService.currency_balance(ItemConstants.CURRENCY_GEM)
 	var lv_before: int = DeviceService.primary_device(st).level
-	var btn: Button = wish.get_node("Header/UpgradeButton")
 	btn.pressed.emit()
 	await get_tree().process_frame
 	eq(DeviceService.primary_device(st).level, lv_before + 1, "等级 +1")
 	eq(ItemService.currency_balance(ItemConstants.CURRENCY_GEM), gem_before - 40, "原石 −40")
 	var s2: Dictionary = ctrl.snapshot()
-	ok(String(s2["level"]).find("Lv.2 / Lv.3") >= 0, "面板等级行刷新（%s）" % s2["level"])
-	eq(s2["gem"], "原石 9960", "面板余额刷新（10000 − 40）")
+	ok(String(s2["level"]).find("Lv.2 / Lv.3") >= 0, "快照等级刷新（%s）" % s2["level"])
+	eq(s2["gem"], "原石 9960", "快照余额刷新（10000 − 40）")
+	ok(String(s2["effect"]).find("开盒成本 60%") >= 0, "升到 Lv.2 ⇒ 快照显示 60%% 折扣（%s）" % s2["effect"])
 	ok(String(s2["result"]).find("升级成功") >= 0, "结果行报告升级成功（%s）" % s2["result"])
 
 	print("— §3.2 原石不够 ⇒ 升级置灰（本层只读余额，不自己判门槛）")
@@ -437,9 +539,9 @@ func _test_wish_machine_open() -> void:
 	var ten: Button = wish.get_node("Columns/Middle/OpenButtons/OpenTen")
 	var all_btn: Button = wish.get_node("Columns/Middle/OpenButtons/OpenAll")
 	ok(one != null and ten != null and all_btn != null, "三个开启按钮都存在")
-	eq(one.text, "开启一次", "按钮文案 = 开启一次")
-	eq(ten.text, "开启 10 次", "按钮文案 = 开启 10 次")
-	eq(all_btn.text, "开启全部", "按钮文案 = 开启全部")
+	ok(String(one.text).begins_with("开启一次"), "按钮文案 = 开启一次（带价格：%s）" % one.text)
+	ok(String(ten.text).begins_with("开启 10 次"), "按钮文案 = 开启 10 次（带价格：%s）" % ten.text)
+	ok(String(all_btn.text).begins_with("开启全部"), "按钮文案 = 开启全部（带次数/价格：%s）" % all_btn.text)
 	one.pressed.emit()
 	await get_tree().process_frame
 	var s2: Dictionary = ctrl.snapshot()
@@ -476,6 +578,9 @@ func _test_wish_machine_open() -> void:
 	scr.refresh()
 	await get_tree().process_frame
 	all_btn.pressed.emit()
+	await get_tree().process_frame
+	ok(wish.is_confirm_open(), "「开启全部」会毁盒 ⇒ **先弹确认**")
+	wish.confirm_overlay().confirm_button().pressed.emit()
 	await get_tree().process_frame
 	eq(st.box_count(), 0, "全部开完 ⇒ 盒子寿命归零、已从清单移除")
 	ok(ItemService.instances.size() >= inst_before, "产出仍在（不因盒子摧毁而丢失）")
@@ -554,7 +659,7 @@ func _test_result_overlay() -> void:
 	eq(grid.columns, LootContainerGrid.COLUMNS, "容器按 %d 列格子陈列" % LootContainerGrid.COLUMNS)
 	eq(res_ov.item_count(), 1, "开 1 次 ⇒ 1 件物品 ⇒ 1 块")
 	eq(grid.searching_count(), 1, "**每件物品先处于「搜索中…」状态**")
-	eq(grid.block_label(0), LootContainerGrid.SEARCH_TEXT, "块上先写「搜索中…」")
+	eq(grid.block_label(0), LootContainerGrid.PENDING_TEXT, "块上先写「待搜索」")
 	eq(res_ov.revealed_count(), 0, "搜索之前 0 件是具体信息")
 	var blocks: Array = snap["open_blocks"]
 	var block: Dictionary = blocks[0]
@@ -605,8 +710,11 @@ func _test_result_overlay() -> void:
 	var all_btn: Button = wish.get_node("Columns/Middle/OpenButtons/OpenAll")
 	all_btn.pressed.emit()
 	await get_tree().process_frame
+	ok(wish.is_confirm_open(), "开启全部会毁盒 ⇒ 先弹确认")
+	wish.confirm_overlay().confirm_button().pressed.emit()
+	await get_tree().process_frame
 	eq(res_ov.visible, true, "可以再次开盒（浮层重播）")
-	eq(res_ov.revealed_count(), 0, "重播时又从「搜索中…」开始")
+	eq(res_ov.revealed_count(), 0, "重播时又从「待搜索」开始")
 	var opened := res_ov.item_count()
 	ok(opened >= 2, "开启全部 ⇒ 容器里有多件（%d 块）" % opened)
 	var blocks2: Array = ctrl.snapshot()["open_blocks"]
@@ -622,13 +730,152 @@ func _test_result_overlay() -> void:
 				overlap = true
 	ok(not outside, "所有块都落在容器列宽内")
 	ok(not overlap, "所有块**互不重叠**（三角洲式容器摆放）")
-	res_ov.finish_now()
-	eq(res_ov.revealed_count(), opened, "finish_now 一次搜完")
+	ok(res_ov.skip_button().visible, "搜索时提供「跳过」")
+	res_ov.skip_button().pressed.emit()
+	await get_tree().process_frame
+	eq(res_ov.revealed_count(), opened, "「跳过」一次搜完")
 	(res_ov.close_button() as Button).pressed.emit()
 	await get_tree().process_frame
 	eq(res_ov.visible, false, "「关闭」收起结果浮层")
 
+	# ── ⑦ 关掉之后还能回看上次结果（不用重开）──────────────────────────────
+	ok(wish.last_result_button().visible, "有上次结果 ⇒ 页面上出现「回看上次开盒」")
+	wish.last_result_button().pressed.emit()
+	await get_tree().process_frame
+	eq(res_ov.visible, true, "回看 ⇒ 结果浮层重新打开")
+	eq(res_ov.item_count(), opened, "回看的是同一次结果（%d 块）" % opened)
+	eq(res_ov.total_value(), int(ctrl.snapshot()["open_total_value"]), "合计价值也是同一次")
+	res_ov.finish_now()
+	(res_ov.close_button() as Button).pressed.emit()
+	await get_tree().process_frame
+	eq(res_ov.visible, false, "回看后关闭")
+
 	OperatorService.reset()
+	scr.queue_free()
+	await get_tree().process_frame
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  ④d ★ v0.90：开盒入口的价格 / 可开性 / 人话错误 / 毁盒确认
+# ══════════════════════════════════════════════════════════════════════════════
+
+func _test_open_gating() -> void:
+	print("— ★ v0.90 开盒入口：显示价格、按可开性置灰、人话错误、毁盒确认")
+	_reset_world()
+	OperatorService.reset()
+	var st := GameState.new_game()
+	var items: Array[ItemDef] = []
+	for want in [&"home_q1", &"energy_q1"]:
+		var d0 := ItemCatalog.get_def(want)
+		if d0 != null:
+			items.append(d0)
+	for id in ItemCatalog.all_item_ids():
+		if items.size() >= 8:
+			break
+		var d := ItemCatalog.get_def(id)
+		if d != null and not items.has(d):
+			items.append(d)
+	# 品质 2（可开）+ 品质 4（设备 1 级开不了）
+	BoxTestKit.grant(st, 1, 2, items)
+	BoxTestKit.grant(st, 1, 4, items)
+	var scr = await _make_screen()
+	if scr == null:
+		return
+	scr.bind_state(st)
+	await get_tree().process_frame
+	var wish: Node = scr.page_node("WishPage")
+	var ctrl: Node = wish.get_node("Controller")
+	var one: Button = wish.get_node("Columns/Middle/OpenButtons/OpenOne")
+
+	# ① 价格：品质 2 盒子在 Lv.1 设备下 30 原石/次，按钮上直接写出来
+	var s0: Dictionary = ctrl.snapshot()
+	eq(int(s0["open_cost"]), 30, "开盒价 = 设备等级折扣后的原石价（30）")
+	ok(String(one.text).find("30 原石") >= 0, "「开启一次」按钮自带价格（%s）" % one.text)
+	ok(String(s0["cost_text"]).find("30 / 次") >= 0, "右栏给出原石/次与合计（%s）" % s0["cost_text"])
+	eq(one.disabled, false, "能开 ⇒ 按钮可点")
+
+	# ② 等级不足：选品质 4 ⇒ 三个按钮置灰 + 人话原因
+	wish.set_selected_box(1)
+	await get_tree().process_frame
+	var s1: Dictionary = ctrl.snapshot()
+	eq(bool(s1["open_one_disabled"]), true, "品质 4 盒在 Lv.1 下**置灰**（不再允许注定失败的点击）")
+	ok(String(s1["open_hint"]).find("等级不足") >= 0, "置灰原因说人话（%s）" % s1["open_hint"])
+	ok(String(one.tooltip_text).find("等级不足") >= 0, "原因放进按钮 tooltip（不再显示文字）")
+
+	# 直接调 Model 也必须给中文（状态行不出现 device_level_low）
+	ctrl.model.open(1, 1)
+	ctrl.refresh()
+	await get_tree().process_frame
+	var raw := String(ctrl.snapshot()["result"])
+	ok(raw.find("device_level_low") < 0, "状态行**不再出现内部错误码**（%s）" % raw)
+	ok(raw.find("等级") >= 0, "状态行说清原因（%s）" % raw)
+
+	# ③ 原石不足：给品质 2 盒、清空原石 ⇒ 置灰 + 人话原因
+	wish.set_selected_box(0)
+	ItemService.currencies.clear()
+	ItemService.grant_currency(ItemConstants.CURRENCY_GEM, 0, ItemConstants.CURRENCY_SOURCE_INIT)
+	scr.refresh()
+	await get_tree().process_frame
+	var s2: Dictionary = ctrl.snapshot()
+	eq(bool(s2["open_one_disabled"]), true, "原石 0 ⇒ 开盒置灰")
+	ok(String(s2["open_hint"]).find("原石不足") >= 0, "原石不足的原因（%s）" % s2["open_hint"])
+
+	# ④ 只剩 1 次寿命：开盒前必须强提示"会摧毁此盒"，取消则不消耗
+	_reset_world()
+	OperatorService.reset()
+	var st2 := GameState.new_game()
+	var one_use := BoxTestKit.grant(st2, 1, 2, items, -1, 1)
+	scr.bind_state(st2)
+	await get_tree().process_frame
+	var s3: Dictionary = ctrl.snapshot()
+	eq(int(s3["open_remaining"]), 1, "前置：盒子只剩 1 次")
+	one.pressed.emit()
+	await get_tree().process_frame
+	ok(wish.is_confirm_open(), "最后 1 次 ⇒ 先弹确认（U20 硬闸门）")
+	var msg := String(wish.confirm_overlay().message_text())
+	ok(msg.find("摧毁") >= 0, "确认里明示会摧毁此盒（%s）" % msg)
+	wish.confirm_overlay().cancel_button().pressed.emit()
+	await get_tree().process_frame
+	eq(one_use[0].uses_remaining, 1, "取消 ⇒ 一次都不消耗")
+	one.pressed.emit()
+	await get_tree().process_frame
+	wish.confirm_overlay().confirm_button().pressed.emit()
+	await get_tree().process_frame
+	eq(st2.box_count(), 0, "确认后开完 ⇒ 盒子被摧毁")
+
+	# 先收掉这次开盒的结果浮层（它盖在最上面，会自己吞 Esc）
+	var res_ov: BoxResultOverlay = wish.get_node("ResultOverlayLayer/ResultOverlay")
+	if res_ov.visible:
+		res_ov.finish_now()
+		res_ov.close_button().pressed.emit()
+		await get_tree().process_frame
+
+	# ⑤ 浮层关闭方式一致：Esc 关、点暗底也关（盲盒 / 模块 / 池子都一样）
+	(wish.get_node("Columns/Middle/BoxSection/BoxButton") as Button).pressed.emit()
+	await get_tree().process_frame
+	ok(wish.is_box_overlay_visible(), "盲盒浮层已打开")
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	wish._input(esc)
+	await get_tree().process_frame
+	eq(wish.is_box_overlay_visible(), false, "Esc 关闭盲盒浮层")
+	(wish.get_node("Columns/Middle/BoxSection/BoxButton") as Button).pressed.emit()
+	await get_tree().process_frame
+	var backdrop := wish.get_node("BoxOverlayLayer/BoxOverlay/Backdrop") as Control
+	var click := InputEventMouseButton.new()
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_LEFT
+	backdrop.gui_input.emit(click)
+	await get_tree().process_frame
+	eq(wish.is_box_overlay_visible(), false, "点暗底也关闭盲盒浮层")
+	(wish.get_node("Columns/Right/InfoPanel/InfoBody/PoolButton") as Button).pressed.emit()
+	await get_tree().process_frame
+	ok(wish.is_pool_overlay_visible(), "池子浮层已打开")
+	wish._input(esc)
+	await get_tree().process_frame
+	eq(wish.is_pool_overlay_visible(), false, "Esc 关闭池子浮层")
+
 	scr.queue_free()
 	await get_tree().process_frame
 
@@ -654,21 +901,105 @@ func _test_wish_machine_layout() -> void:
 	var mid: Node = wish.get_node_or_null("Columns/Middle")
 	var right: Node = wish.get_node_or_null("Columns/Right")
 	ok(left != null and mid != null and right != null, "三栏都存在（Left / Middle / Right）")
-	eq(left.get_index(), 0, "左栏 = 干员（第 0 栏）")
-	eq(mid.get_index(), 1, "中栏 = 盲盒操作（第 1 栏）")
-	eq(right.get_index(), 2, "右栏 = 盲盒信息（第 2 栏）")
-	ok(left.get_node_or_null("OperatorToggle") != null, "左栏 = 干员（含出战切换）")
+	eq(left.get_index(), 1, "左栏 = 干员（第 1 个孩子，前面是页边距）")
+	eq(mid.get_index(), 2, "中栏 = 盲盒操作（第 2 个孩子）")
+	eq(right.get_index(), 3, "右栏 = 盲盒信息（第 3 个孩子）")
+	# ★ v0.98：干员列没有外框（CenterContainer），肖像直接浮在页面上
+	ok(left is CenterContainer, "干员列是无外框的 CenterContainer")
+	ok(not (left is PanelContainer), "肖像外没有卡片边框")
+	ok(wish.get_node_or_null("TopGap") != null, "页面顶部有留白")
+	ok(wish.get_node_or_null("Columns/LeftMargin") != null, "左页边距存在")
+	ok(wish.get_node_or_null("Columns/RightMargin") != null, "右页边距存在")
+	eq((wish.get_node("Columns/LeftMargin") as Control).custom_minimum_size.x, 120.0,
+		"左页边距 120（三栏整体居中）")
+	eq((wish.get_node("Columns/RightMargin") as Control).custom_minimum_size.x, 120.0,
+		"右页边距 120（三栏整体居中）")
+	eq((wish.get_node("Columns") as HBoxContainer).get_theme_constant("separation"), 20,
+		"三栏间距 = 20")
+	# ★ v0.95：干员列只显示肖像；其余信息在鼠标进入后的浮层里
+	var portrait := left.get_node_or_null("Portrait")
+	ok(portrait is OperatorPortrait, "干员列只显示肖像（OperatorPortrait）")
+	if portrait is Control:
+		eq((portrait as Control).custom_minimum_size, Vector2(420, 560),
+			"肖像尺寸 420×560（3:4，v0.97 定稿）")
+	var op_hover := wish.get_node_or_null("OperatorTooltipLayer/OperatorTooltip") as Control
+	ok(op_hover != null and not op_hover.visible, "干员 tooltip 默认隐藏")
+	ok(left.get_node_or_null("OperatorTooltip") == null, "tooltip 不再挂在肖像里面（独立层）")
+	if portrait != null and op_hover != null:
+		portrait.mouse_entered.emit()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		ok(op_hover.visible, "鼠标进入肖像 ⇒ tooltip 出现")
+		ok(String((op_hover.get_node("Body/TitleRow/OperatorLevel") as Label).text).begins_with("Lv."),
+			"tooltip 里显示等级")
+		# ★ v0.99：标准 tooltip 定位 —— 光标右下 18px，越界翻到左上并夹在视口内
+		wish.call("_place_operator_tooltip", Vector2(800, 500))
+		ok(absf(op_hover.global_position.x - 818.0) <= 2.0
+			and absf(op_hover.global_position.y - 518.0) <= 2.0,
+			"tooltip 在光标右下 18px（%s）" % str(op_hover.global_position))
+		wish.call("_place_operator_tooltip", Vector2(1900, 1070))
+		var vr: Rect2 = wish.get_viewport_rect()
+		ok(op_hover.global_position.x + op_hover.size.x <= vr.size.x - 11.0
+			and op_hover.global_position.y + op_hover.size.y <= vr.size.y - 11.0,
+			"贴边时 tooltip 不越出视口")
+		ok(op_hover.global_position.x < 1900.0 and op_hover.global_position.y < 1070.0,
+			"右边/下边放不下 ⇒ 翻到光标左上")
+		op_hover.mouse_exited.emit()
+		await get_tree().create_timer(0.25).timeout
+		ok(not op_hover.visible, "鼠标离开 tooltip（且不在肖像上）⇒ 延迟收起")
+		portrait.mouse_entered.emit()
+		await get_tree().process_frame
+		ok(op_hover.visible, "再次进入肖像 ⇒ tooltip 出现")
+		portrait.mouse_exited.emit()
+		await get_tree().create_timer(0.25).timeout
+		ok(not op_hover.visible, "鼠标离开肖像 ⇒ 延迟收起")
+	ok(wish.get_node_or_null("OperatorTooltipLayer/OperatorTooltip/Body/OperatorToggle") != null,
+		"出战切换在 tooltip 里（仍可操作）")
 	ok(left.get_node_or_null("InfoChips") == null, "左栏**不放**盲盒信息")
-	ok(mid.get_node_or_null("BoxSection/BoxButton") != null, "中栏 = 盲盒选择（图标按钮）")
+	ok(mid.get_node_or_null("BoxSection/BoxButton") != null, "中栏 = 扭蛋机立绘（点击选盲盒）")
+	ok(mid.get_node_or_null("BoxSection/BoxTitle") == null, "盲盒文字标题已移除")
+	ok(mid.get_node_or_null("MachineBg") != null, "中栏有一整块扭蛋机背景")
+	ok(mid.get_node_or_null("BoxSection/BoxButton/Label") == null, "立绘上没有盲盒文字")
+	ok(mid.get_node_or_null("ModuleSection/ModuleTitle") == null, "模块镶嵌文字已移除")
+	ok(mid.get_node_or_null("ModuleSection/SlotDetail") == null, "模块说明文字已移除")
+	var slots := mid.get_node("ModuleSection/SlotRow") as GridContainer
+	eq(slots.get_child_count(), 10, "模块区 10 个默认占位")
+	eq(slots.get_theme_constant("h_separation"), 12, "模块按钮横向间距 = 12")
+	eq(slots.get_theme_constant("v_separation"), 12, "模块按钮纵向间距 = 12")
+	eq(slots.custom_minimum_size.x, 368.0, "模块按钮组宽 368（落在柜体内）")
+	eq(slots.size_flags_horizontal, Control.SIZE_SHRINK_CENTER, "模块按钮组在柜体内居中")
+	ok(mid.get_node_or_null("BoxSection/BoxHint") == null, "盲盒操作提示文字已移除")
+	ok(mid.get_node_or_null("OpenHint") == null, "开盒原因文字已移除（改走 tooltip）")
+	ok(mid.get_node_or_null("StatusLine") == null, "结果状态文字已移除")
+	eq((slots.get_child(0) as Button).disabled, false, "前 N 个可用位可点")
+	eq((slots.get_child(3) as Button).disabled, true, "超出可用位是暗色扩展占位")
 	ok(mid.get_node_or_null("ModuleSection/SlotRow") != null, "中栏 = 模块镶嵌（逐位按钮）")
 	eq(mid.get_node("OpenButtons").get_child_count(), 3, "中栏 = 3 个开启按钮")
-	# ★ v0.81：右栏改成 **3 张数字卡**（`UiKit.stat_chip`，运行期建）
-	var chips: Node = right.get_node_or_null("InfoChips")
+	# ★ v0.81/v0.90：右栏改成 **4 张数字卡**（含开盒成本）
+	var chips: Node = right.get_node_or_null("InfoPanel/InfoBody/InfoChips")
 	ok(chips != null, "右栏 = 盲盒信息（数字卡容器）")
-	eq(chips.get_child_count(), 3, "容器里 3 张卡（剩余次数 / 单次毛期望 / 净期望）")
+	eq(chips.get_child_count(), 4, "容器里 4 张卡（次数 / 单次期望 / 剩余合计 / 开盒成本）")
+	# ★ v1.07：盲盒详情 = 带边框面板；标题 / 副标题 / 主读数 / 次读数分层
+	var info_panel := right.get_node_or_null("InfoPanel") as PanelContainer
+	ok(info_panel != null, "盲盒详情是带边框的面板")
+	if info_panel != null:
+		var isb := info_panel.get_theme_stylebox("panel") as StyleBoxFlat
+		ok(isb != null and isb.border_width_left > 0, "详情面板有 1px 边框")
+		ok(isb != null and isb.content_margin_left >= 16.0, "详情面板有内边距")
+	var info_title := right.get_node_or_null("InfoPanel/InfoBody/InfoTitle") as Label
+	ok(info_title != null and info_title.get_theme_font_size("font_size") >= 20, "标题 20px（层次 1）")
+	ok(right.get_node_or_null("InfoPanel/InfoBody/InfoSubtitle") != null, "标题下有副标题（层次 2）")
+	var primary_panel := chips.get_child(0) as PanelContainer
+	var secondary_panel := chips.get_child(1) as PanelContainer
+	var primary_value := (primary_panel.get_child(0) as VBoxContainer).get_child(1) as Label
+	var secondary_value := (secondary_panel.get_child(0) as VBoxContainer).get_child(1) as Label
+	ok(primary_value.get_theme_font_size("font_size") > secondary_value.get_theme_font_size("font_size"),
+		"主读数比次读数大（28 > 18）")
+	eq(primary_value.get_theme_color("font_color"), UiTokens.ACCENT, "主读数用强调色")
 	ok(right.get_node_or_null("BoxButton") == null, "右栏**不放**操作控件")
 	# ★ v0.70：没有"生成物品"段；结果走浮层
-	ok(wish.get_node_or_null("Columns/Left/ResultSection") == null, "**没有「生成物品」段**")
+	ok(wish.get_node_or_null("OperatorTooltipLayer/OperatorTooltip/Body/ResultSection") == null,
+		"**没有「生成物品」段**")
 	ok(wish.get_node_or_null("Columns/Middle/ResultSection") == null, "**没有「生成物品」段**（中栏也没有）")
 	ok(wish.get_node_or_null("ResultOverlayLayer/ResultOverlay") != null, "有开盒结果浮层")
 	eq(wish.get_node("ResultOverlayLayer/ResultOverlay").visible, false, "结果浮层默认关闭")
@@ -678,8 +1009,11 @@ func _test_wish_machine_layout() -> void:
 	#   页面照样能渲染，只是点了没反应（本轮就发生过一次：`_open_one` 为 null）。
 	var view: Node = wish
 	var null_fields: Array[String] = []
-	for f in ["_box_btn", "_box_icon", "_slot_detail", "_slot_row", "_pool_data_btn", "_result_lbl",
-			"_chip_uses", "_chip_gross", "_chip_net", "_open_one", "_open_ten", "_open_all", "_op_toggle",
+	for f in ["_box_btn", "_gacha", "_pool_btn",
+			"_slot_row",
+			"_chip_uses", "_chip_gross", "_chip_net", "_chip_cost",
+			"_open_one", "_open_ten", "_open_all", "_last_result_btn",
+			"_op_toggle", "_op_effect", "_confirm_overlay",
 			"_mod_overlay", "_mod_rows", "_mod_close", "_res_overlay", "_ov_rows",
 			"_box_overlay", "_box_rows", "_box_close"]:
 		if view.get(f) == null:
@@ -700,6 +1034,8 @@ func _test_wish_machine_layout() -> void:
 		float(s["expectation_gold_per_open"]) * float(bx.uses_remaining),
 		1e-6, "净期望 == 单次毛期望 × 剩余次数（无模块成本时）"
 	)
+	ok(String(s["cost_text"]).find("/ 次") >= 0, "开盒成本是**原石/次**的读数（%s）" % s["cost_text"])
+	ok(String(s["open_one_text"]).find("原石") >= 0, "开启按钮自带价格（%s）" % s["open_one_text"])
 
 	# ── 左栏中段：模块镶嵌（真镶嵌、真扣金币、真进位子）─────────────────────────
 	print("— §3.2b 模块镶嵌（★ v0.78 逐位按钮 + 浮层）：点空位 → 选模块 → 真扣金币、真消耗一件")
@@ -716,10 +1052,10 @@ func _test_wish_machine_layout() -> void:
 	var insts_before := ItemService.instances.size()
 
 	# ① 每个位子一个按钮（逐位暴露）
-	var slot_row: HBoxContainer = mid.get_node("ModuleSection/SlotRow")
-	eq(slot_row.get_child_count(), bx.modules.size(), "**每位一个按钮**（%d 个）" % slot_row.get_child_count())
-	ok(String((slot_row.get_child(0) as Button).text).find("空") >= 0,
-		"空位按钮写明「空」（%s）" % (slot_row.get_child(0) as Button).text)
+	var slot_row: GridContainer = mid.get_node("ModuleSection/SlotRow")
+	eq(slot_row.get_child_count(), 10, "默认展示 10 个模块占位（%d 个）" % slot_row.get_child_count())
+	ok(String((slot_row.get_child(0) as Button).text).find("＋") >= 0,
+		"空位按钮是可添加样式「＋」（%s）" % (slot_row.get_child(0) as Button).text)
 
 	# ② 点空位 ⇒ 弹模块浮层
 	ok(not wish.is_module_overlay_visible(), "点之前浮层是关的")
@@ -731,8 +1067,28 @@ func _test_wish_machine_layout() -> void:
 	ok(String((mod_rows.get_child(0) as Button).text).find("镶嵌") >= 0,
 		"每一项写明镶嵌金币成本（%s）" % (mod_rows.get_child(0) as Button).text)
 
-	# ③ 点模块 ⇒ 直接镶进刚才那个位子
+	# ③ 点模块 ⇒ **先弹确认**（不可逆：花金币 + 消耗实物 + 扣 1 次寿命 + 永久锁定）
 	(mod_rows.get_child(0) as Button).pressed.emit()
+	await get_tree().process_frame
+	ok(wish.is_confirm_open(), "点模块 ⇒ **先弹确认**（不可逆动作不再一点就生效）")
+	var confirm: ConfirmOverlay = wish.confirm_overlay()
+	ok(String(confirm.message_text()).find("1 次寿命") >= 0, "确认里写明扣 1 次寿命")
+	ok(String(confirm.message_text()).find("永久锁定") >= 0, "确认里写明永久锁定")
+	ok(String(confirm.message_text()).find("效果") >= 0, "确认里给出模块效果")
+	var rev_cancel := bx.item_pool.revision
+	confirm.cancel_button().pressed.emit()
+	await get_tree().process_frame
+	eq(bx.item_pool.revision, rev_cancel, "取消 ⇒ 不镶嵌、revision 不变")
+	eq(wish.is_confirm_open(), false, "取消后确认浮层关闭")
+	# 重新打开模块浮层并确认
+	(slot_row.get_child(0) as Button).pressed.emit()
+	await get_tree().process_frame
+	ok(wish.is_module_overlay_visible(), "重新打开模块浮层")
+	var mod_rows2: VBoxContainer = wish.get_node("ModuleOverlayLayer/ModuleOverlay/Frame/Body/Scroll/Rows")
+	(mod_rows2.get_child(0) as Button).pressed.emit()
+	await get_tree().process_frame
+	ok(wish.is_confirm_open(), "再次弹出确认")
+	wish.confirm_overlay().confirm_button().pressed.emit()
 	await get_tree().process_frame
 	var s2: Dictionary = ctrl.snapshot()
 	ok(String(s2["result"]).find("镶嵌成功") >= 0, "镶嵌成功（%s）" % s2["result"])
@@ -769,7 +1125,7 @@ func _test_wish_machine_layout() -> void:
 	eq(op0["active"], true, "默认出战")
 	ok(String(op0["bans"]).find("排除：") >= 0, "显示排除目标（%s）" % op0["bans"])
 	ok(String(op0["bans"]).find("无") < 0, "出战时排除目标非空")
-	var toggle: Button = left.get_node("OperatorToggle")
+	var toggle: Button = wish.get_node("OperatorTooltipLayer/OperatorTooltip/Body/OperatorToggle")
 	toggle.pressed.emit()
 	await get_tree().process_frame
 	var op1: Dictionary = ctrl.snapshot()["operator"]
@@ -784,7 +1140,7 @@ func _test_wish_machine_layout() -> void:
 # ══════════════════════════════════════════════════════════════════════════════
 
 func _test_pool_overlay() -> void:
-	print("— §3.2d 池子数据浮层：按钮在页面上，浮层列数据、隐藏项不列")
+	print("— §3.2d 看池子浮层：玩家视角的 物品 / 概率 / 价值 / 状态（不再漏内部 bp）")
 	_reset_world()
 	OperatorService.reset()
 	var st := GameState.new_game()
@@ -794,25 +1150,39 @@ func _test_pool_overlay() -> void:
 	scr.bind_state(st)
 	await get_tree().process_frame
 	var wish: Node = scr.page_node("WishPage")
-	var left: Node = wish.get_node("Columns/Left")
 	var overlay: Control = wish.get_node("PoolOverlayLayer/PoolOverlay")
 	var rows: VBoxContainer = wish.get_node("PoolOverlayLayer/PoolOverlay/Frame/Body/Scroll/Rows")
 	var note: Label = wish.get_node("PoolOverlayLayer/PoolOverlay/Frame/Body/Note")
 	var totals: Label = wish.get_node("PoolOverlayLayer/PoolOverlay/Frame/Body/Totals")
 	var close_btn: Button = wish.get_node("PoolOverlayLayer/PoolOverlay/Frame/Body/CloseButton")
 
-	var data_btn: Button = wish.get_node("Columns/Middle/ModuleSection/ModuleButtons/PoolDataButton")
-	ok(data_btn != null, "「池子数据」按钮在**模块镶嵌的右边**")
+	var data_btn: Button = wish.get_node("Columns/Right/InfoPanel/InfoBody/PoolButton")
+	ok(data_btn != null, "看池子的按钮在**盲盒详情（右栏）**")
+	eq(data_btn.text, "查看能开出什么", "按钮文案是玩家能懂的话")
 	eq(overlay.visible, false, "默认不显示浮层")
 
-	# 基础表格：8 件全显示 ⇒ 8 行
+	# 基础表格：8 件全显示 ⇒ 8 行；每行 = 物品 / 概率 / 价值 / 状态
 	eq(rows.get_child_count(), bx.item_pool.base_items.size(),
 		"浮层列出 %d 行（= 池内件数）" % bx.item_pool.base_items.size())
-	ok(String(totals.text).find("100.00%") >= 0, "合计行给出 Σ概率 + void = 100.00%（%s）" % totals.text)
+	var first := rows.get_child(0) as HBoxContainer
+	ok(first != null, "有数据行")
+	if first != null:
+		eq(first.get_child_count(), 4, "一行四列：物品 / 概率 / 价值 / 状态")
+		var item_box := first.get_child(0) as HBoxContainer
+		ok(item_box != null and item_box.get_child_count() >= 2, "物品列 = 品质色点 + 名称/品质")
+		if item_box != null and item_box.get_child_count() >= 2:
+			var name_lbl := item_box.get_child(1).get_child(0) as Label
+			ok(name_lbl != null and name_lbl.text != "", "物品名非空（%s）" % (name_lbl.text if name_lbl != null else ""))
+		ok(String((first.get_child(1) as Label).text).ends_with("%"),
+			"概率用百分比（%s）" % (first.get_child(1) as Label).text)
+		ok(String((first.get_child(2) as Label).text).find("金币") >= 0,
+			"价值用金币（%s）" % (first.get_child(2) as Label).text)
+	ok(String(totals.text).find("空手") >= 0, "合计行写「空手概率」（%s）" % totals.text)
 	ok(String(totals.text).find("金币") >= 0, "合计行给出金币期望")
+	ok(String(totals.text).find("bp") < 0, "**不再把内部权重(bp)漏给玩家**")
 	ok(String(note.text).find("隐藏") < 0, "没有隐藏项 ⇒ 不提示隐藏")
 
-	print("— §3.2d 点按钮开浮层；隐藏项不列但计数提示")
+	print("— §3.2d 点按钮开浮层；隐藏项行在、信息打码")
 	data_btn.pressed.emit()
 	await get_tree().process_frame
 	eq(overlay.visible, true, "点击后浮层可见")
@@ -828,18 +1198,28 @@ func _test_pool_overlay() -> void:
 	bx.item_pool.revision += 1
 	scr.refresh()
 	await get_tree().process_frame
-	# ★ v0.66：隐藏项**行还在**，只是这一行不显示信息
 	eq(rows.get_child_count(), bx.item_pool.base_items.size(),
 		"隐藏项**仍占一行**（行在、信息打码；禁用项也在表里）")
 	ok(String(note.text).find("隐藏") >= 0, "提示里说明有隐藏项（%s）" % note.text)
-	# 禁用行：概率与权重都是 0
+
+	var found_hidden := false
 	var found_disabled := false
 	for ch in rows.get_children():
-		if ch is HBoxContainer and ch.get_child_count() >= 4:
-			if String((ch.get_child(2) as Label).text) == "0":
-				found_disabled = true
-				eq((ch.get_child(3) as Label).text, "0.00%", "禁用行概率显示 0.00%")
-	ok(found_disabled, "禁用行确实在表里（权重 0）")
+		var r := ch as HBoxContainer
+		if r == null or r.get_child_count() < 4:
+			continue
+		var item_box2 := r.get_child(0) as HBoxContainer
+		var nm := String((item_box2.get_child(1).get_child(0) as Label).text)
+		var st_txt := String((r.get_child(3) as Label).text)
+		if nm == "？？？" and st_txt == "隐藏":
+			found_hidden = true
+			eq((r.get_child(1) as Label).text, "—", "隐藏行不显示概率")
+			eq((r.get_child(2) as Label).text, "—", "隐藏行不显示价值")
+		if st_txt == "禁用":
+			found_disabled = true
+			eq((r.get_child(1) as Label).text, "0.00%", "禁用行概率显示 0.00%")
+	ok(found_hidden, "隐藏行在、信息打码")
+	ok(found_disabled, "禁用行确实在表里（概率 0）")
 
 	print("— §3.2d 排序：概率↓ / 价值↓ 真的换顺序（且不动数据）")
 	var sort_picker: OptionButton = wish.get_node("PoolOverlayLayer/PoolOverlay/Frame/Body/SortRow/SortPicker")
@@ -849,28 +1229,36 @@ func _test_pool_overlay() -> void:
 	var rev_before := bx.item_pool.revision
 	var weights_before := PoolService.get_pool_state(st, bx.box_id).weights_bp.duplicate()
 
-	# 价值 ↓：首行价值必须是全表最大（★ v0.52：表只有 5 列，价值的列号 = 4）
+	# 价值 ↓：首行价值必须是全表最大（价值 = 第 2 列）
 	sort_picker.select(2)
 	sort_picker.item_selected.emit(2)
 	await get_tree().process_frame
 	var first_val := 0
 	var max_val := -1
 	for ch in rows.get_children():
-		if ch is HBoxContainer and ch.get_child_count() >= 5:
-			max_val = maxi(max_val, int(String((ch.get_child(4) as Label).text).split(" ")[0]))
+		var r := ch as HBoxContainer
+		if r == null or r.get_child_count() < 4:
+			continue
+		var txt := String((r.get_child(2) as Label).text)
+		if txt != "—":
+			max_val = maxi(max_val, int(txt.split(" ")[0]))
 	if rows.get_child_count() > 0:
-		first_val = int(String((rows.get_child(0).get_child(4) as Label).text).split(" ")[0])
+		first_val = int(String((rows.get_child(0).get_child(2) as Label).text).split(" ")[0])
 	eq(first_val, max_val, "价值 ↓：首行价值 == 全表最大值（%d）" % max_val)
 
 	# 概率 ↓
 	sort_picker.select(1)
 	sort_picker.item_selected.emit(1)
 	await get_tree().process_frame
-	var first_prob := String((rows.get_child(0).get_child(3) as Label).text)
+	var first_prob := String((rows.get_child(0).get_child(1) as Label).text)
 	var max_prob := 0.0
 	for ch in rows.get_children():
-		if ch is HBoxContainer and ch.get_child_count() >= 6:
-			max_prob = maxf(max_prob, String((ch.get_child(3) as Label).text).trim_suffix("%").to_float())
+		var r := ch as HBoxContainer
+		if r == null or r.get_child_count() < 4:
+			continue
+		var txt := String((r.get_child(1) as Label).text)
+		if txt != "—":
+			max_prob = maxf(max_prob, txt.trim_suffix("%").to_float())
 	eq(String(first_prob).trim_suffix("%").to_float(), max_prob, "概率 ↓：首行概率 == 全表最大值")
 
 	# 排序不碰数据
@@ -885,29 +1273,23 @@ func _test_pool_overlay() -> void:
 	ok(String(note.text).find("池内顺序") >= 0, "说明行标明当前排序（%s）" % note.text)
 
 	print("— §3.2d ★ v0.52b 打开浮层会先取最新数据（外部改动也算）")
-	# 数据层直接改池子（模拟"别的系统动了池子，而本页没刷新"），不调 scr.refresh()
 	var tail_id: StringName = bx.item_pool.base_items[bx.item_pool.base_items.size() - 1].item_id
 	bx.item_pool.set_state(tail_id, ItemPool.ItemState.DISABLED)
 	bx.item_pool.revision += 1
-	# 此时浮层里还是旧数据（未渲染）
 	overlay.visible = false
 	data_btn.pressed.emit()
 	await get_tree().process_frame
 	eq(overlay.visible, true, "按钮把浮层打开了")
 	var found_tail := false
 	for ch in rows.get_children():
-		if ch is HBoxContainer and ch.get_child_count() >= 5:
-			var state_txt := String((ch.get_child(1) as Label).text)
-			var weight_txt := String((ch.get_child(2) as Label).text)
-			if state_txt.find("禁用") >= 0 and weight_txt == "0":
-				found_tail = true
-	ok(found_tail, "打开时重新取数 ⇒ 外部改的禁用项立刻反映在表里（权重 0）")
+		var r := ch as HBoxContainer
+		if r != null and r.get_child_count() >= 4 and String((r.get_child(3) as Label).text) == "禁用":
+			found_tail = true
+	ok(found_tail, "打开时重新取数 ⇒ 外部改的禁用项立刻反映在表里")
 
 	print("— §3.2d ★ v0.52c 浮层开着时也始终最新（订阅 pool_changed）")
-	# 浮层开着，直接用 buff 改池子（会发 pool_changed），**不调 refresh**
 	eq(overlay.visible, true, "前置：浮层是开着的")
 	var rows_before := rows.get_child_count()
-	# 挑一件**当前是显示**的（隐藏的不能直接禁用，v0.48）
 	var victim: StringName = &""
 	for d in bx.item_pool.base_items:
 		if d != null and bx.item_pool.state_of(d.item_id) == ItemPool.ItemState.SHOWN:
@@ -919,11 +1301,9 @@ func _test_pool_overlay() -> void:
 	eq(rows.get_child_count(), rows_before, "行数不变（禁用不删行）")
 	var live_ok := false
 	for ch in rows.get_children():
-		if ch is HBoxContainer and ch.get_child_count() >= 5:
-			var st_txt := String((ch.get_child(1) as Label).text)
-			var w_txt := String((ch.get_child(2) as Label).text)
-			if st_txt.find("禁用") >= 0 and w_txt == "0":
-				live_ok = true
+		var r := ch as HBoxContainer
+		if r != null and r.get_child_count() >= 4 and String((r.get_child(3) as Label).text) == "禁用":
+			live_ok = true
 	ok(live_ok, "**没有手动 refresh，浮层也立刻反映这次禁用**（订阅生效）")
 	scr.queue_free()
 	await get_tree().process_frame
@@ -1095,9 +1475,9 @@ func _test_pool_hidden_info() -> void:
 	ok(note.find("隐藏") >= 0, "注脚说明隐藏项信息不展示（%s）" % note)
 	# ★ 页面结构：池子编辑控件不存在（只有「池子数据」按钮）
 	var wish: Node = scr.page_node("WishPage")
-	ok(wish.get_node_or_null("Columns/Left/PoolSection") == null, "页面**没有**池子编辑段")
-	ok(wish.get_node_or_null("Columns/Middle/ModuleSection/ModuleButtons/PoolDataButton") != null,
-		"「池子数据」按钮在模块镶嵌右边")
+	ok(wish.get_node_or_null("OperatorTooltipLayer/OperatorTooltip/Body/PoolSection") == null, "页面**没有**池子编辑段")
+	ok(wish.get_node_or_null("Columns/Right/InfoPanel/InfoBody/PoolButton") != null,
+		"看池子的按钮在盲盒详情（右栏，玩家能找到）")
 	scr.queue_free()
 	await get_tree().process_frame
 
@@ -1321,8 +1701,8 @@ func _test_page_top_gap() -> void:
 	near(page.global_position.y, bar_bottom + GameTabs.PAGE_TOP_GAP, 0.5,
 		"页面起点 = tab 条底 %.1f + 间距 %.1f（实际 %.1f）" % [
 			bar_bottom, GameTabs.PAGE_TOP_GAP, page.global_position.y])
-	# 页面里第一个控件也不能压到 tab 条上
-	var first: Control = page.get_node("Header")
+	# 页面里第一个控件也不能压到 tab 条上（★ v0.93：Header 删除后第一个孩子是 Columns）
+	var first: Control = page.get_node("Columns")
 	ok(first.global_position.y >= bar_bottom + GameTabs.PAGE_TOP_GAP - 0.5,
 		"首个控件在 tab 条之下（%.1f ≥ %.1f）" % [first.global_position.y, bar_bottom + GameTabs.PAGE_TOP_GAP])
 	scr.queue_free()
@@ -1376,15 +1756,19 @@ func _test_layout_stable_across_box_switch() -> void:
 	var row: Control = page.get_node("Columns/Middle/ModuleSection/SlotRow")
 	var open_row: Control = page.get_node("Columns/Middle/OpenButtons")
 	var before := [left.size, mid.size, right.size, row.position, row.size, open_row.position]
-	eq(row.get_child_count(), 3, "第一个盒子 = 3 位")
-	# 切到 5 位的盒子
+	eq(row.get_child_count(), 10, "默认展示 10 个模块占位")
+	var first_slot := row.get_child(0) as Button
+	eq(first_slot.text, "＋", "可用空位是「＋」可添加样式")
+	eq(first_slot.disabled, false, "可用空位可点")
+	# 切到 5 位的盒子：仍是 10 个占位，靠后的占位置灰
 	page.set_selected_box(1)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	eq(row.get_child_count(), 5, "第二个盒子 = 5 位")
+	eq(row.get_child_count(), 10, "切换盒子后仍是 10 个占位")
+	eq((row.get_child(5) as Button).disabled, true, "超出当前盒子位数的占位置灰")
 	var after := [left.size, mid.size, right.size, row.position, row.size, open_row.position]
-	eq(after, before, "**三栏尺寸与各行位置完全不变**（只有位子按钮数量变）")
-	# 5 个按钮都排得下（不溢出中栏）
+	eq(after, before, "**三栏尺寸与各行位置完全不变**")
+	# 10 个按钮都排得下（不溢出中栏）
 	ok(row.size.x <= mid.size.x + 0.5, "位子行没有溢出中栏（%.1f ≤ %.1f）" % [row.size.x, mid.size.x])
 	scr.queue_free()
 	await get_tree().process_frame

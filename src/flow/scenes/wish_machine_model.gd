@@ -77,6 +77,13 @@ func snapshot(box_index: int = -1) -> Dictionary:
 			"upgrade_text": "升级", "upgrade_disabled": true,
 			"box_options": [] as Array[String],
 			"open_disabled": true, "open_all_disabled": true,
+			"open_one_disabled": true, "open_ten_disabled": true,
+			"open_one_text": "开启一次", "open_ten_text": "开启 10 次", "open_all_text": "开启全部",
+			"open_cost": -1, "open_cost_text": "—", "open_cost_total_text": "—",
+			"cost_text": "—", "open_hint": "还没有许愿机",
+			"open_remaining": 0, "open_ten_times": 10,
+			"box_hint": "仓库里还没有盲盒 · 去「市场」买一个，或等「公司」产出",
+			"has_last_result": has_last_result(),
 			"result": open_result,
 		"open_items": open_items,
 		"open_note": open_note,
@@ -108,10 +115,11 @@ func snapshot(box_index: int = -1) -> Dictionary:
 	var effect := ""
 	if def != null:
 		var spec: DeviceLevelSpec = def.spec_for_level(dev.level)
-		effect = "可开盲盒品质 ≤ %d · 开盒成本 %d%%" % [
-			spec.unlock_quality_max if spec != null else 0,
-			int(round((spec.open_cost_bp if spec != null else 10000) / 100.0)),
-		]
+		effect = "可开盲盒品质 ≤ %d" % (spec.unlock_quality_max if spec != null else 0)
+		# 满折扣时不必再写"成本 100%"——实际价格已经写在开盒按钮上了
+		var cost_bp := spec.open_cost_bp if spec != null else 10000
+		if cost_bp < 10000:
+			effect += " · 开盒成本 %d%%" % int(round(cost_bp / 100.0))
 
 	var cost: int = DeviceService.upgrade_cost(state, dev.device_id)
 	var upgrade_text := "升级"
@@ -133,6 +141,8 @@ func snapshot(box_index: int = -1) -> Dictionary:
 
 	var stats := _box_stats(box_index, boxes)
 	var slots := _slots_block(box_index, boxes)
+	var open := _open_block(box_index, boxes, dev)
+	var box_items := _box_items(boxes, box_index)
 
 	var table := _pool_table_block(box_index, boxes)
 
@@ -141,7 +151,24 @@ func snapshot(box_index: int = -1) -> Dictionary:
 		"level": level_text, "effect": effect, "gem": gem,
 		"upgrade_text": upgrade_text, "upgrade_disabled": upgrade_disabled,
 		"box_options": opts,
-		"open_disabled": boxes.size() == 0, "open_all_disabled": boxes.size() == 0,
+		# 兼容旧键：任一开盒入口被挡 ⇒ 旧键也置灰（测试 / 外部仍可读）
+		"open_disabled": bool(open["open_one_disabled"]),
+		"open_all_disabled": bool(open["open_all_disabled"]),
+		"open_one_disabled": open["open_one_disabled"],
+		"open_ten_disabled": open["open_ten_disabled"],
+		"open_one_text": open["open_one_text"],
+		"open_ten_text": open["open_ten_text"],
+		"open_all_text": open["open_all_text"],
+		"open_cost": open["open_cost"],
+		"open_cost_text": open["open_cost_text"],
+		"open_cost_total_text": open["open_cost_total_text"],
+		"cost_text": open["cost_text"],
+		"open_hint": open["open_hint"],
+		"open_remaining": open["open_remaining"],
+		"open_ten_times": open["open_ten_times"],
+		"open_max": open["open_max"],
+		"box_hint": "",
+		"has_last_result": has_last_result(),
 		"result": open_result,
 		"open_items": open_items,
 		"open_note": open_note,
@@ -150,14 +177,14 @@ func snapshot(box_index: int = -1) -> Dictionary:
 		"open_summary": open_summary,
 		"open_blocks": open_blocks,
 		"box_uses": stats["uses"], "box_expectation": stats["expectation"],
-		# ★ v0.81：右栏三张数字卡（只吃"值"；说明文字在卡片 caption 里）
+		# ★ v0.81：右栏数字卡（只吃"值"；说明文字在卡片 caption 里）
 		"uses_text": "%d 次" % int(stats.get("uses_value", 0)),
 		"gross_text": "≈ %.1f 金币" % float(stats.get("expectation_gold_per_open", 0.0)),
 		"net_text": "≈ %d 金币" % int(round(float(stats.get("expectation_net", 0.0)))),
 		"expectation_gold_per_open": stats.get("expectation_gold_per_open", 0.0),
 		"expectation_module_cost": stats.get("expectation_module_cost", 0),
 		"expectation_net": stats.get("expectation_net", 0.0),
-		"box_items": _box_items(boxes, box_index),
+		"box_items": box_items,
 		"slot_items": slots["items"], "slot_detail": slots["detail"],
 		"pool_table_rows": table["rows"],
 		"pool_table_note": table["note"],
@@ -203,6 +230,86 @@ func _norm_slot(slot_index: int, box: Box) -> int:
 	if slot_index < 0 or slot_index >= box.modules.size():
 		return 0
 	return slot_index
+
+
+## ★ v0.90：开盒入口的**可开性与价格**（按钮文案 / 置灰 / 原因都从这里来）。
+##
+## 规则来源全部是 04 / 01 的入口（本类不自己判门槛）：
+## `DeviceService.open_cost()` 返回 -1 = 等级不够 / 无设备；`can_open` 的判定在 04。
+func _open_block(box_index: int, boxes: Array, dev: Device) -> Dictionary:
+	var out := {
+		"open_cost": -1, "open_cost_text": "—", "open_cost_total_text": "—",
+		"cost_text": "—",
+		"open_one_text": "开启一次", "open_ten_text": "开启 10 次", "open_all_text": "开启全部",
+		"open_one_disabled": true, "open_ten_disabled": true, "open_all_disabled": true,
+		"open_hint": "仓库里还没有盲盒：去「市场」买一个，或等「公司」产出",
+		"open_remaining": 0, "open_ten_times": 10, "open_max": 0,
+	}
+	var b := _selected_box(box_index, boxes)
+	if b == null:
+		return out
+	var remaining := maxi(b.uses_remaining, 0)
+	out["open_remaining"] = remaining
+	var cost := DeviceService.open_cost(state, b)
+	var gem := ItemService.currency_balance(ItemConstants.CURRENCY_GEM)
+	var cap := _device_quality_cap(dev)
+	var blocked := ""
+	if cost < 0:
+		blocked = "许愿机等级不足：这盒品质 %d，当前只能开品质 ≤ %d（先升级）" % [b.quality, cap]
+	elif remaining <= 0:
+		blocked = "这个盒子没有剩余次数了"
+	var affordable := 0
+	if cost >= 0:
+		affordable = remaining if cost == 0 else (gem / cost)
+	if cost >= 0 and remaining > 0 and affordable <= 0:
+		blocked = "原石不足：开一次要 %d，当前只有 %d" % [cost, gem]
+	var max_open := mini(remaining, affordable)
+	out["open_max"] = max_open
+	out["open_cost"] = maxi(cost, 0)
+	out["open_cost_text"] = ("%d 原石 / 次" % cost) if cost >= 0 else "—"
+	out["open_cost_total_text"] = (
+		"剩余 %d 次共 %d 原石" % [remaining, cost * remaining]
+		if cost >= 0 and remaining > 0 else "—"
+	)
+	out["cost_text"] = (
+		"%d / 次 · 共 %d" % [cost, cost * remaining]
+		if cost >= 0 and remaining > 0 else "—"
+	)
+	out["open_one_text"] = ("开启一次（%d 原石）" % cost) if cost >= 0 else "开启一次"
+	var ten := mini(10, max_open)
+	out["open_ten_times"] = maxi(ten, 1)
+	out["open_ten_text"] = (
+		"开启 %d 次（%d 原石）" % [ten, ten * cost]
+		if ten > 0 and cost >= 0 else "开启 10 次"
+	)
+	if remaining > 0 and cost >= 0:
+		if max_open >= remaining:
+			out["open_all_text"] = "开启全部（%d 次 · %d 原石）" % [remaining, remaining * cost]
+		else:
+			out["open_all_text"] = "开启全部（原石只够 %d 次 · %d 原石）" % [max_open, max_open * cost]
+	else:
+		out["open_all_text"] = "开启全部"
+	out["open_one_disabled"] = blocked != "" or max_open <= 0
+	out["open_ten_disabled"] = blocked != "" or max_open <= 0
+	out["open_all_disabled"] = blocked != "" or remaining <= 0
+	out["open_hint"] = blocked
+	return out
+
+
+## 当前设备等级能开的最高盲盒品质（无设备 / 无定义 ⇒ 0）。
+func _device_quality_cap(dev: Device) -> int:
+	if dev == null:
+		return 0
+	var def := DeviceCatalog.get_device(dev.device_id)
+	if def == null:
+		return 0
+	var spec: DeviceLevelSpec = def.spec_for_level(dev.level)
+	return spec.unlock_quality_max if spec != null else 0
+
+
+## ★ v0.90：有没有可回看的上一次开盒。
+func has_last_result() -> bool:
+	return not open_blocks.is_empty() or open_note != ""
 
 
 ## ★ v0.48：池内物品下标归一化——**未选 / 越界 ⇒ 取第 0 项**（与 `_norm_box` / `_norm_slot` 同一惯例）。
@@ -256,7 +363,7 @@ func _slots_block(box_index: int, boxes: Array) -> Dictionary:
 			#   "点了能镶"的提示放在上面的 `slot_detail` 一行里。
 			"label": ("位 %d：%s" % [i + 1, _module_name(m.module_id)]) if m != null else ("位 %d：空" % (i + 1)),
 		})
-	var detail := "共 %d 位 · 已占 %d · 点空位选模块" % [b.modules.size(), b.occupied_count()]
+	var detail := "可用 %d 位 · 已占 %d · 点＋选模块（镶嵌会扣该盒 1 次寿命）" % [b.modules.size(), b.occupied_count()]
 	return {"items": items, "detail": detail}
 
 
@@ -281,20 +388,22 @@ func _pool_table_block(box_index: int, boxes: Array) -> Dictionary:
 
 	# ★ v0.66（用户裁决）：**隐藏项也出行**，只是**这一行不显示任何信息**（名称/权重/概率/价值全部打码）。
 	#   统计口径仍按**全池**算（隐藏项权重照旧参与，零和不变）。
+	# ★ v0.90：行里补上**品质 / 尺寸 / 状态**，给玩家看的表格用（不再展示内部 bp）。
 	var rows: Array = []
 	var hidden := 0
-	var prob_sum := 0.0
 	for d in b.item_pool.base_items:
 		if d == null:
 			continue
 		var st := b.item_pool.state_of(d.item_id)
 		var p := float(prob_of.get(d.item_id, 0.0))
-		prob_sum += p
 		if st == ItemPool.ItemState.HIDDEN:
 			hidden += 1
 			rows.append({
 				"name": "？？？",
-				"state": "隐藏（信息不展示）",
+				"quality_no": 0,
+				"quality_name": "",
+				"size": Vector2i.ONE,
+				"state": "隐藏",
 				"weight_bp": 0,
 				"prob": 0.0,
 				"value": 0,
@@ -303,7 +412,10 @@ func _pool_table_block(box_index: int, boxes: Array) -> Dictionary:
 			continue
 		rows.append({
 			"name": d.display_name if d.display_name != "" else String(d.item_id),
-			"state": _state_name(st),
+			"quality_no": d.quality,
+			"quality_name": ItemConstants.quality_name(d.quality),
+			"size": d.size,
+			"state": "" if st == ItemPool.ItemState.SHOWN else "禁用",
 			"weight_bp": ps.weight_of(d.item_id),
 			"prob": p,
 			"value": d.value,
@@ -330,12 +442,11 @@ func _pool_table_block(box_index: int, boxes: Array) -> Dictionary:
 			return int(order[a["name"]]) < int(order[b["name"]])
 		)
 
-	var note := "共 %d 件" % rows.size()
-	note += "　｜　排序：%s" % SORT_MODES[pool_sort_mode]
+	var note := "共 %d 件 · 排序：%s" % [rows.size(), SORT_MODES[pool_sort_mode]]
 	if hidden > 0:
-		note += "；其中 **%d 件隐藏（行在，信息不展示）**" % hidden
-	var totals := "Σ概率 %.2f%%　+　void %.2f%%　=　100.00%%　｜　单次毛期望 ≈ %.1f 金币" % [
-		prob_sum * 100.0, float(ps.void_mass_bp) / 100.0, EvalService.m_bar_gold(ev),
+		note += " · 其中 %d 件隐藏（不展示信息，但仍可能抽到）" % hidden
+	var totals := "空手概率 %.2f%%　｜　单次期望 ≈ %.1f 金币" % [
+		float(ps.void_mass_bp) / 100.0, EvalService.m_bar_gold(ev),
 	]
 	return {"rows": rows, "note": note, "totals": totals, "sort_mode": pool_sort_mode}
 
@@ -343,11 +454,11 @@ func _pool_table_block(box_index: int, boxes: Array) -> Dictionary:
 func _state_name(st: int) -> String:
 	match st:
 		ItemPool.ItemState.HIDDEN:
-			return "隐藏（仍会抽出，只是不陈列）"
+			return "隐藏"
 		ItemPool.ItemState.DISABLED:
-			return "禁用（不会抽出）"
+			return "禁用"
 		_:
-			return "显示"
+			return ""
 
 
 ## ★ v0.48：**揭示**选中的池内物品（隐藏 → 显示）。
@@ -374,13 +485,22 @@ func _operator_block() -> Dictionary:
 	for id in bans:
 		var d := ItemCatalog.get_def(id)
 		names.append(d.display_name if d != null else String(id))
+	var effect_text := ""
+	if not OperatorService.active:
+		effect_text = "未出战：不排除任何物品（排除会把该物品约 40% 的权重变成「空手」）。"
+	elif names.size() > 0:
+		effect_text = "出战：排除「%s」；它不再产出，约 40%% 权重蒸发为「空手」，60%% 摊给其余物品。" \
+			% "、".join(names)
+	else:
+		effect_text = "出战：当前路线没有排除目标。"
 	return {
 		"name": "干员",
 		"level": "Lv.%d / Lv.%d" % [OperatorService.level, OperatorService.MAX_LEVEL],
 		"route": String(route.get("name", "未选择")),
 		"bans": "排除：%s" % "、".join(names) if names.size() > 0 else "排除：无",
+		"effect_text": effect_text,
 		"active": OperatorService.active,
-		"toggle_text": "出战中（点击撤回）" if OperatorService.active else "未出战（点击出战）",
+		"toggle_text": "撤回（取消排除）" if OperatorService.active else "出战（提供排除）",
 	}
 
 
@@ -404,20 +524,12 @@ func upgrade() -> void:
 	if r["ok"]:
 		open_result = "升级成功：Lv.%d" % DeviceService.primary_device(state).level
 	else:
-		open_result = "升级失败：%s" % String(r["reason"])
+		open_result = "升级失败：%s" % ReasonText.of(r.get("reason", &""))
 
 
 ## 开盒：`times` 连开（同一选中盒子）。`box_index` 是 View 的选中项下标。
 ## **`times <= 0` = 把该盒剩余次数全部开完**（右栏「开启全部」）。
 func open(times: int, box_index: int) -> void:
-	# ★ v0.88：每次开盒都重置结构化结果——**失败时也不留上一轮的脏数据**
-	#   （否则浮层会把上一轮的结果当成这一轮的播出来）。
-	open_items.clear()
-	open_note = ""
-	open_foot = ""
-	open_total_value = 0
-	open_summary = {}
-	open_blocks.clear()
 	if state == null:
 		open_result = "尚未开局"
 		return
@@ -428,30 +540,46 @@ func open(times: int, box_index: int) -> void:
 		open_result = "请先选择要开的盲盒"
 		return
 
-	var wanted := times
+	# ★ v0.90：**先按"次数 × 价格"预检**，再决定开几次——
+	#   · 剩余次数不足 ⇒ 夹到剩余次数（"开启 10 次"不会中途撞上"盒子没了"）；
+	#   · 原石不足 ⇒ 夹到买得起的次数；一次都买不起 ⇒ 直接给人话原因。
+	var remaining := maxi(box.uses_remaining, 0)
+	if remaining <= 0:
+		open_result = "这个盒子已经没有开盒次数了"
+		return
+	var cost := DeviceService.open_cost(state, box)
+	if cost < 0:
+		open_result = "开盒失败：%s" % ReasonText.of(DeviceService.R_DEVICE_LEVEL_LOW)
+		return
+	var gem := ItemService.currency_balance(ItemConstants.CURRENCY_GEM)
+	var affordable := remaining if cost == 0 else (gem / cost)
+	var wanted := remaining if times <= 0 else mini(times, remaining)
+	wanted = mini(wanted, affordable)
 	if wanted <= 0:
-		wanted = maxi(box.uses_remaining, 0)
-		if wanted <= 0:
-			open_result = "这个盒子已经没有开盒次数了"
-			return
+		open_result = "开盒失败：原石不足（开一次要 %d，当前只有 %d）" % [cost, gem]
+		return
+
+	# ★ v0.90：预检都过了才清空上一轮结果 ⇒ **失败不会把"上次开盒"抹掉**。
+	open_items.clear()
+	open_note = ""
+	open_foot = ""
+	open_total_value = 0
+	open_summary = {}
+	open_blocks.clear()
 
 	var hit: Array[String] = []
 	var voids := 0
 	var mailed := 0
 	var opened := 0
+	var failure: StringName = &""
 	var agg: Dictionary = {}          # item_id -> 浮层用的物品块（★ v0.88 带尺寸 / 图像 / 单价）
 	var total_value := 0
 	for _i in wanted:
 		var r := DeviceService.redeem(state, box)
 		if not r.ok:
-			if opened > 0:
-				open_result = "%d 连开到第 %d 次失败：%s（已开 %d 次%s）" % [
-					wanted, opened + 1, String(r.error), opened,
-					"、void %d" % voids if voids > 0 else "",
-				]
-			else:
-				open_result = "开盒失败：%s" % String(r.error)
-			return
+			# 预检之后仍失败（极端情况）：**不丢弃已开出的部分**，统一在下面收尾。
+			failure = r.error
+			break
 		opened += 1
 		if r.is_void:
 			voids += 1
@@ -502,16 +630,22 @@ func open(times: int, box_index: int) -> void:
 			})
 			total_value += int(d.value) if d != null else 0
 
-	var head := "开出：" if opened == 1 else "%d 连开出 %d 件：" % [opened, hit.size()]
-	var tail := "" if voids == 0 else "、void %d 次" % voids
-	if mailed > 0:
-		tail += "、%d 件存入邮件" % mailed
-	# ★ v0.70：**页面只留一句话**（细节全在浮层）——否则"生成物品"等于又回到了版面上
-	open_result = "开盒完成：共 %d 次%s%s" % [
-		opened,
-		"" if voids == 0 else "（void %d 次）" % voids,
-		"" if mailed == 0 else "，%d 件存入邮件" % mailed,
-	]
+	if failure != &"":
+		open_result = "开盒中断：已开 %d 次，原因：%s" % [opened, ReasonText.of(failure)]
+	else:
+		# ★ v0.70：**页面只留一句话**（细节全在浮层）——否则"生成物品"等于又回到了版面上
+		open_result = "开盒完成：共 %d 次%s%s" % [
+			opened,
+			"" if voids == 0 else "（空手 %d 次）" % voids,
+			"" if mailed == 0 else "，%d 件存入邮件" % mailed,
+		]
+	if opened == 0:
+		# 一次都没开成：不要弹一个空的结果浮层
+		open_note = ""
+		open_foot = ""
+		open_total_value = 0
+		open_summary = {}
+		return
 	# ★ v0.70：浮层数据（按"件数 ↓、名称"排序，读起来稳）
 	open_items.clear()
 	for k in agg.keys():
@@ -520,7 +654,7 @@ func open(times: int, box_index: int) -> void:
 		if int(a["count"]) != int(b["count"]):
 			return int(a["count"]) > int(b["count"])
 		return String(a["name"]) < String(b["name"]))
-	open_note = "共开 %d 次 · 得到 %d 件 · void %d 次" % [opened, hit.size(), voids]
+	open_note = "共开 %d 次 · 得到 %d 件 · 空手 %d 次" % [opened, hit.size(), voids]
 	# ★ v0.88：合计价值单独给出（浮层用它把金币数字从 0 递增到总值）；
 	#   `open_foot` 只留"哪些进了邮件"，不再重复写一遍总数。
 	open_total_value = total_value
@@ -550,7 +684,7 @@ func socket_module_into(box_index: int, slot: int, module_id: StringName) -> voi
 		else:
 			open_result = "镶嵌成功：%s → 位 %d" % [_module_name(module_id), slot + 1]
 	else:
-		open_result = "镶嵌失败：%s" % String(r["reason"])
+		open_result = "镶嵌失败：%s" % ReasonText.of(r.get("reason", &""))
 
 
 ## 镶嵌：把第 `module_index` 个候选模块装进第 `slot_index` 位。
@@ -574,7 +708,7 @@ func socket_module(box_index: int, slot_index: int, module_index: int) -> void:
 		else:
 			open_result = "镶嵌成功：%s → 位 %d" % [_module_name(mids[module_index]), slot_index + 1]
 	else:
-		open_result = "镶嵌失败：%s" % String(r["reason"])
+		open_result = "镶嵌失败：%s" % ReasonText.of(r.get("reason", &""))
 
 
 ## ── 墓碑：`unsocket_module()` 已于 **v0.44 删除**（用户裁决）─────────────────────────
@@ -609,8 +743,28 @@ func socketable_modules(box_index: int, boxes: Array) -> Array[Dictionary]:
 			"quality": mdef.quality,
 			"cost": mdef.gold_cost,
 			"owned": owned,
+			# ★ v0.90：把"这一下会发生什么"写全——效果 / 扣 1 次寿命 / 永久锁定 / 毁盒警告
+			"effect": _module_effect_text(mdef),
+			"use_cost": 1,
+			"destroy_warning": b.uses_remaining == 1,
 		})
 	return out
+
+
+## 模块效果的一句话说明（给玩家看的；不改变任何规则）。
+func _module_effect_text(mdef: ModuleDef) -> String:
+	var names := PackedStringArray()
+	for t in mdef.targets:
+		var d := ItemCatalog.get_def(t)
+		names.append(d.display_name if d != null else String(t))
+	var target := "、".join(names)
+	match mdef.op_type:
+		ModuleDef.OpType.BAN:
+			return "排除「%s」：它不再产出；约 40%% 权重蒸发为「空手」，60%% 摊给其余物品。" % target
+		ModuleDef.OpType.BOOST:
+			return "提升「%s」×%.1f：它更容易出，其余物品按比例缩水。" % [target, mdef.magnitude]
+		_:
+			return "回收（未开放）"
 
 
 ## 可镶嵌模块的 id 列表（旧"下拉"路径保留给 `socket_module()`，v0.78 起 UI 走 `socketable_modules()`）。
@@ -634,19 +788,45 @@ func _module_name(mid: StringName) -> String:
 		return String(mid)
 	return mdef.display_name if mdef.display_name != "" else String(mid)
 
-## ★ v0.79：**盲盒选择浮层**的数据：仓库里的每个盒子（品质 / 剩余次数 / 是否当前）。
+## ★ v0.79：**盲盒选择浮层**的数据：仓库里的每个盒子。
+## ★ v0.90：补上**品质名 / 开盒价 / 池子件数 / 能不能开**——浮层里就能看出
+##   "这盒值不值得选、为什么开不了"，而不是选中之后回主界面才发现点不动。
 func _box_items(boxes: Array, box_index: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var cap := _device_quality_cap(DeviceService.primary_device(state))
 	for i in boxes.size():
 		var b: Box = boxes[i]
 		if b == null:
 			continue
+		var qname := ItemConstants.quality_name(b.quality)
+		var pool_count := 0 if b.item_pool == null else b.item_pool.item_ids().size()
+		var cost := DeviceService.open_cost(state, b)
+		var remaining := maxi(b.uses_remaining, 0)
+		var can := cost >= 0 and remaining > 0
+		var blocked := ""
+		if cost < 0:
+			blocked = "等级不足（当前可开 ≤ %d）" % cap
+		elif remaining <= 0:
+			blocked = "没有剩余次数"
+		var sub := ""
+		if cost >= 0:
+			sub = "开盒 %d 原石 · 池子 %d 件" % [cost, pool_count]
+			if not can:
+				sub += " · " + blocked
+		else:
+			sub = "池子 %d 件 · %s" % [pool_count, blocked]
 		out.append({
 			"index": i,
 			"box_id": b.box_id,
 			"quality": b.quality,
+			"quality_name": qname,
 			"uses": b.uses_remaining,
 			"current": i == box_index,
-			"label": "品质 %d · 剩余 %d 次" % [b.quality, b.uses_remaining],
+			"cost": cost,
+			"can_open": can,
+			"blocked": blocked,
+			"pool_count": pool_count,
+			"label": "品质 %d（%s）· 剩余 %d 次" % [b.quality, qname, b.uses_remaining],
+			"sub": sub,
 		})
 	return out

@@ -102,11 +102,15 @@ var _dim: ColorRect
 var _frame: PanelContainer
 var _note: Label
 var _close_btn: Button
+## ★ v0.90：跳过搜索动画（不想等 25 件 × 0.16s 时直接看结果）
+var _skip_btn: Button
 
 var _operator_level: Label
 var _operator_status: Label
 var _operator_route: Label
 var _operator_bans: Label
+## ★ v0.90：排除的 40% 空手代价（与主界面同一份说明）
+var _operator_effect: Label
 var _summary_opened: Label
 var _summary_got: Label
 var _summary_voids: Label
@@ -174,11 +178,13 @@ func play(items: Array, note: String, foot_note: String, total_value: int,
 	visible = true
 	_fx_set_active(false)
 	if _grid.block_count() == 0:
+		_skip_btn.visible = false
 		_set_gold(0.0)
 		_playing = false
 		finished.emit()
 		return
 	_playing = true
+	_skip_btn.visible = true
 	_progress.visible = true
 	_progress.value = 0.0
 	_results_count.text = "搜索中 0 / %d" % _grid.block_count()
@@ -190,6 +196,7 @@ func finish_now() -> void:
 	_build()
 	_stop_animations()
 	_grid.finish_now()
+	_skip_btn.visible = false
 	_progress.value = 100.0
 	_progress.visible = false
 	_results_count.text = "%d 件" % _grid.block_count()
@@ -255,6 +262,12 @@ func is_search_progress_visible() -> bool:
 func close_button() -> Button:
 	_build()
 	return _close_btn
+
+
+## ★ v0.90：跳过搜索动画的按钮（测试 / 外部联动用）。
+func skip_button() -> Button:
+	_build()
+	return _skip_btn
 
 
 ## 容器格子控件（测试 / 外部联动用）。
@@ -324,6 +337,11 @@ func _build() -> void:
 	head_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(head_spacer)
 
+	_skip_btn = _secondary_button("跳过")
+	_skip_btn.name = "SkipButton"
+	_skip_btn.pressed.connect(finish_now)
+	header.add_child(_skip_btn)
+
 	_close_btn = UiKit.primary_button("关闭")
 	_close_btn.name = "CloseButton"
 	_close_btn.pressed.connect(close)
@@ -380,6 +398,11 @@ func _build_left_column(parent: HBoxContainer) -> void:
 	_operator_bans.name = "OperatorBans"
 	_operator_bans.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left.add_child(_operator_bans)
+
+	_operator_effect = _label("", UiTokens.FONT_S, UiTokens.TEXT_DIM)
+	_operator_effect.name = "OperatorEffect"
+	_operator_effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	left.add_child(_operator_effect)
 
 	var sep := HSeparator.new()
 	sep.name = "Sep"
@@ -555,6 +578,13 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 	return l
 
 
+func _secondary_button(text: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.add_theme_font_size_override("font_size", UiTokens.FONT_M)
+	return b
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 #  搜索进度 / 金币递增 + 特效
 # ══════════════════════════════════════════════════════════════════════════════
@@ -597,6 +627,7 @@ func _start_count_up() -> void:
 
 
 func _on_count_up_done() -> void:
+	_skip_btn.visible = false
 	_set_gold(float(_total))
 	_fx_set_active(false)
 	_playing = false
@@ -658,14 +689,13 @@ func _apply_operator(op: Dictionary) -> void:
 	_operator_status.add_theme_color_override("font_color", UiTokens.OK if active else UiTokens.TEXT_DIM)
 	_operator_route.text = "路线：%s" % String(op.get("route", "—"))
 	_operator_bans.text = String(op.get("bans", "排除：无"))
-	if active:
-		_operator_bans.text += "（出战生效：这些物品已被排除出池子）"
+	_operator_effect.text = String(op.get("effect_text", ""))
 
 
 func _apply_summary(summary: Dictionary) -> void:
 	_summary_opened.text = "开盒次数 %d" % int(summary.get("opened", 0))
 	_summary_got.text = "取得物品 %d 件" % int(summary.get("got", 0))
-	_summary_voids.text = "void %d 次" % int(summary.get("voids", 0))
+	_summary_voids.text = "空手 %d 次" % int(summary.get("voids", 0))
 	_summary_mailed.text = "存入邮件 %d 件" % int(summary.get("mailed", 0))
 
 

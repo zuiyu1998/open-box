@@ -28,6 +28,9 @@ const PAGE_TOP_GAP := 10.0
 ## ★ v0.76：tab 的上下内容边距（**五个状态统一**，否则选中态更高、会盖住页面第一行）。
 const V_PAD := 12.0
 
+## ★ v0.92：TabBar 上盖的选中指示器（下划线滑动 / 扫光 / 悬停）。
+var _fx: TabSelectionFx = null
+
 
 func _ready() -> void:
 	# ① 高度：**必须早设**（首次布局按它给页面定位）
@@ -36,6 +39,8 @@ func _ready() -> void:
 		bar.custom_minimum_size = Vector2(0.0, HEIGHT)
 	# ② 字体与内边距：推迟一帧，否则会被本节点的初始化流程丢掉
 	_apply_theme_overrides.call_deferred()
+	# ③ 选中指示器：等页面 / tab 都建好后再挂（否则拿不到 tab 矩形）
+	_install_selection_fx.call_deferred()
 
 
 func _apply_theme_overrides() -> void:
@@ -45,21 +50,77 @@ func _apply_theme_overrides() -> void:
 	if bar.get_theme_font_size("font_size") == FONT_SIZE:
 		return                                  # 已打过（幂等，避免重复加内边距）
 	bar.add_theme_font_size_override("font_size", FONT_SIZE)
-	for sb_name in ["tab_selected", "tab_unselected", "tab_hovered", "tab_disabled", "tab_focus"]:
-		var base := bar.get_theme_stylebox(sb_name)
-		if base == null:
-			continue
-		var sb := base.duplicate() as StyleBox
-		if sb == null:
-			continue
-		sb.content_margin_left = maxf(sb.content_margin_left, 0.0) + MARGIN_H
-		sb.content_margin_right = maxf(sb.content_margin_right, 0.0) + MARGIN_H
-		# ★ v0.76：**五个状态的上下边距必须一致**——默认主题里 `tab_selected` 的下边距更大，
-		#   于是"选中的那个 tab 比其它高约 10px"，它的背景会盖住页面第一行（实测就是它）。
-		#   统一成 `V_PAD` 后所有 tab 等高，重叠从根上消失。
-		sb.content_margin_top = V_PAD
-		sb.content_margin_bottom = V_PAD
-		bar.add_theme_stylebox_override(sb_name, sb)
+	bar.add_theme_color_override("font_selected_color", UiTokens.TEXT)
+	bar.add_theme_color_override("font_unselected_color", UiTokens.TEXT_DIM)
+	bar.add_theme_color_override("font_hovered_color", UiTokens.TEXT)
+	bar.add_theme_color_override("font_disabled_color", UiTokens.TEXT_DIM)
+	# ★ v0.92：选中态不再是"默认主题的深灰块"，而是**统一的自绘样式**：
+	#   未选中透明、悬停半透明、选中实底 + 1px 线；下划线由 `TabSelectionFx` 画。
+	bar.add_theme_stylebox_override("tab_unselected", _tab_style(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0))
+	bar.add_theme_stylebox_override("tab_hovered",
+		_tab_style(Color(UiTokens.SURFACE.r, UiTokens.SURFACE.g, UiTokens.SURFACE.b, 0.55),
+			Color(0, 0, 0, 0), 0))
+	bar.add_theme_stylebox_override("tab_selected", _tab_style(UiTokens.SURFACE, UiTokens.BORDER, 1))
+	bar.add_theme_stylebox_override("tab_disabled", _tab_style(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0))
+	bar.add_theme_stylebox_override("tab_focus", _tab_style(Color(0, 0, 0, 0), UiTokens.ACCENT, 1))
+
+
+## 统一的 tab StyleBox：只收上圆角（底边贴着页面），内边距仍是 `MARGIN_H / V_PAD`。
+func _tab_style(bg: Color, border: Color, border_w: int) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(border_w)
+	var radius := int(UiTokens.RADIUS)
+	sb.corner_radius_top_left = radius
+	sb.corner_radius_top_right = radius
+	sb.content_margin_left = MARGIN_H
+	sb.content_margin_right = MARGIN_H
+	sb.content_margin_top = V_PAD
+	sb.content_margin_bottom = V_PAD
+	return sb
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  ★ v0.92：选中指示器（下划线滑动 / 扫光 / 悬停）
+# ══════════════════════════════════════════════════════════════════════════════
+
+func _install_selection_fx() -> void:
+	var bar := get_tab_bar()
+	if bar == null or _fx != null:
+		return
+	_fx = TabSelectionFx.new()
+	bar.add_child(_fx)
+	_fx.setup(bar)
+	bar.tab_changed.connect(_on_bar_tab_changed)
+	bar.resized.connect(_on_bar_resized)
+	bar.gui_input.connect(_on_bar_gui_input)
+	bar.mouse_exited.connect(_on_bar_mouse_exited)
+
+
+func _on_bar_tab_changed(index: int) -> void:
+	if _fx != null:
+		_fx.play(index)
+
+
+func _on_bar_resized() -> void:
+	if _fx != null:
+		_fx.refresh(true)
+
+
+func _on_bar_gui_input(event: InputEvent) -> void:
+	if _fx != null:
+		_fx.handle_input(event)
+
+
+func _on_bar_mouse_exited() -> void:
+	if _fx != null:
+		_fx.clear_hover()
+
+
+## 测试 / 外部联动：拿选中指示器。
+func selection_fx() -> TabSelectionFx:
+	return _fx
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  ★ v0.75：**页面偏移归本类**（每次排序后自动重打，切 tab 不会被覆盖）

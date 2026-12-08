@@ -11,6 +11,12 @@ extends RefCounted
 # ── 颜色 ──────────────────────────────────────────────────────────────────────
 ## 页面底色（最深）。
 const BG := Color("0d0f12")
+## ★ v0.91（用户裁决）：**游戏场景底色 = 深紫色**。
+##
+## 只给 `GameScreen` 的 `Background` 用；页面/面板仍是 `BG` / `SURFACE` 那套深色系统。
+## `TabContainer` 的默认面板是不透明的深色，会盖住它 ⇒ `GameScreen` 把 Tabs 的 `panel`
+## 换成 `StyleBoxEmpty`，让紫色透出来。
+const SCENE_BG := Color("2e1a47")
 ## 卡片 / 面板面。
 const SURFACE := Color("15181d")
 ## 次级面（行、输入框、悬停底）。

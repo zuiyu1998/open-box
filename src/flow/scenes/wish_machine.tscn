@@ -1,9 +1,12 @@
-[gd_scene load_steps=6 format=3 uid="uid://cflowwish01"]
+[gd_scene load_steps=10 format=3 uid="uid://cflowwish01"]
 
 [ext_resource type="Script" uid="uid://xknl5ntfg23a" path="res://src/flow/scenes/wish_machine_view.gd" id="1_view"]
 [ext_resource type="Script" uid="uid://cjhbk34332n2r" path="res://src/flow/scenes/wish_machine_controller.gd" id="2_ctrl"]
-[ext_resource type="Script" path="res://src/flow/ui/box_icon.gd" id="3_boxicon"]
+[ext_resource type="Script" path="res://src/flow/ui/gacha_machine_art.gd" id="3_gacha"]
 [ext_resource type="Script" path="res://src/flow/ui/box_result_overlay.gd" id="4_result"]
+[ext_resource type="Script" path="res://src/flow/ui/confirm_overlay.gd" id="5_confirm"]
+[ext_resource type="Script" path="res://src/flow/ui/operator_portrait.gd" id="6_portrait"]
+[ext_resource type="Script" path="res://src/flow/ui/wish_middle_column.gd" id="7_mid"]
 
 [sub_resource type="StyleBoxFlat" id="ov_panel"]
 content_margin_left = 22.0
@@ -21,161 +24,138 @@ corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
+[sub_resource type="StyleBoxFlat" id="hover_panel"]
+content_margin_left = 16.0
+content_margin_top = 16.0
+content_margin_right = 16.0
+content_margin_bottom = 16.0
+bg_color = Color(0.109804, 0.12549, 0.152941, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.231373, 0.301961, 0.388235, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="info_panel"]
+content_margin_left = 16.0
+content_margin_top = 16.0
+content_margin_right = 16.0
+content_margin_bottom = 16.0
+bg_color = Color(0.0823529, 0.0941176, 0.113725, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.203922, 0.239216, 0.286275, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
 [node name="WishMachine" type="VBoxContainer"]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 0
 script = ExtResource("1_view")
 
-[node name="Header" type="HBoxContainer" parent="."]
+[node name="TopGap" type="Control" parent="."]
+custom_minimum_size = Vector2(0, 20)
 layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="DeviceName" type="Label" parent="Header"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 28
-text = "许愿机"
-
-[node name="DeviceDesc" type="Label" parent="Header"]
-layout_mode = 2
-size_flags_horizontal = 3
-autowrap_mode = 3
-
-[node name="LevelLine" type="Label" parent="Header"]
-layout_mode = 2
-
-[node name="EffectLine" type="Label" parent="Header"]
-layout_mode = 2
-
-[node name="GemLine" type="Label" parent="Header"]
-layout_mode = 2
-
-[node name="UpgradeButton" type="Button" parent="Header"]
-layout_mode = 2
-text = "升级"
-
-[node name="Sep" type="HSeparator" parent="."]
-layout_mode = 2
+mouse_filter = 2
 
 [node name="Columns" type="HBoxContainer" parent="."]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 16
+theme_override_constants/separation = 20
 
-[node name="Left" type="VBoxContainer" parent="Columns"]
+[node name="LeftMargin" type="Control" parent="Columns"]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Left" type="CenterContainer" parent="Columns"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 8
+size_flags_vertical = 0
 
-[node name="OperatorTitle" type="Label" parent="Columns/Left"]
+[node name="Portrait" type="Control" parent="Columns/Left"]
+custom_minimum_size = Vector2(420, 560)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "① 干员"
-
-[node name="OperatorLevel" type="Label" parent="Columns/Left"]
-layout_mode = 2
-text = "干员 Lv.1 / Lv.5"
-
-[node name="OperatorRoute" type="Label" parent="Columns/Left"]
-layout_mode = 2
-text = "路线：—"
-
-[node name="OperatorBans" type="Label" parent="Columns/Left"]
-layout_mode = 2
-text = "排除：无"
-autowrap_mode = 3
-
-[node name="OperatorToggle" type="Button" parent="Columns/Left"]
-layout_mode = 2
-text = "出战中"
-
-[node name="LeftSpacer" type="Control" parent="Columns/Left"]
-layout_mode = 2
-size_flags_vertical = 3
+mouse_default_cursor_shape = 2
+script = ExtResource("6_portrait")
 
 [node name="Middle" type="VBoxContainer" parent="Columns"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 8
+theme_override_constants/separation = 12
+script = ExtResource("7_mid")
+
+[node name="MachineBg" type="Control" parent="Columns/Middle"]
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("3_gacha")
 
 [node name="BoxSection" type="VBoxContainer" parent="Columns/Middle"]
 layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="BoxTitle" type="Label" parent="Columns/Middle/BoxSection"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "② 盲盒"
+theme_override_constants/separation = 8
 
 [node name="BoxButton" type="Button" parent="Columns/Middle/BoxSection"]
-custom_minimum_size = Vector2(0, 56)
+custom_minimum_size = Vector2(0, 380)
 layout_mode = 2
 size_flags_horizontal = 3
-clip_text = true
-alignment = 0
-text = "          还没有盲盒"
-
-[node name="BoxIcon" type="Control" parent="Columns/Middle/BoxSection/BoxButton"]
-layout_mode = 0
-script = ExtResource("3_boxicon")
-offset_left = 8.0
-offset_top = 8.0
-offset_right = 48.0
-offset_bottom = 48.0
-mouse_filter = 2
+tooltip_text = "选择盲盒"
+flat = true
 
 [node name="ModuleSection" type="VBoxContainer" parent="Columns/Middle"]
 layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="ModuleTitle" type="Label" parent="Columns/Middle/ModuleSection"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "③ 模块镶嵌"
-
-[node name="SlotDetail" type="Label" parent="Columns/Middle/ModuleSection"]
-layout_mode = 2
-text = "先选一个盲盒"
-autowrap_mode = 3
-
-[node name="SlotRow" type="HBoxContainer" parent="Columns/Middle/ModuleSection"]
-layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="ModuleButtons" type="HBoxContainer" parent="Columns/Middle/ModuleSection"]
+[node name="SlotRow" type="GridContainer" parent="Columns/Middle/ModuleSection"]
+custom_minimum_size = Vector2(368, 0)
 layout_mode = 2
-theme_override_constants/separation = 8
+size_flags_horizontal = 4
+columns = 5
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 12
 
-[node name="PoolDataButton" type="Button" parent="Columns/Middle/ModuleSection/ModuleButtons"]
+[node name="OpenGap" type="Control" parent="Columns/Middle"]
+custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
-size_flags_horizontal = 3
-text = "池子数据"
+mouse_filter = 2
 
 [node name="OpenButtons" type="HBoxContainer" parent="Columns/Middle"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 12
 
 [node name="OpenOne" type="Button" parent="Columns/Middle/OpenButtons"]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
 text = "开启一次"
 
 [node name="OpenTen" type="Button" parent="Columns/Middle/OpenButtons"]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
 text = "开启 10 次"
 
 [node name="OpenAll" type="Button" parent="Columns/Middle/OpenButtons"]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
 text = "开启全部"
 
-[node name="StatusLine" type="Label" parent="Columns/Middle"]
+[node name="LastResultButton" type="Button" parent="Columns/Middle"]
+visible = false
 layout_mode = 2
-autowrap_mode = 3
+text = "回看上次开盒"
 
 [node name="MiddleSpacer" type="Control" parent="Columns/Middle"]
 layout_mode = 2
@@ -184,19 +164,189 @@ size_flags_vertical = 3
 [node name="Right" type="VBoxContainer" parent="Columns"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 4
-
-[node name="InfoTitle" type="Label" parent="Columns/Right"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "② 盲盒信息"
-
-[node name="InfoChips" type="VBoxContainer" parent="Columns/Right"]
-layout_mode = 2
 theme_override_constants/separation = 8
+
+[node name="InfoPanel" type="PanelContainer" parent="Columns/Right"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("info_panel")
+
+[node name="InfoBody" type="VBoxContainer" parent="Columns/Right/InfoPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="InfoTitle" type="Label" parent="Columns/Right/InfoPanel/InfoBody"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.357, 0.612, 0.961, 1)
+theme_override_font_sizes/font_size = 20
+text = "盲盒详情"
+
+[node name="InfoSubtitle" type="Label" parent="Columns/Right/InfoPanel/InfoBody"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.596, 0.635, 0.702, 1)
+theme_override_font_sizes/font_size = 11
+text = "当前选中盲盒 · 开盒前预览"
+
+[node name="InfoRule" type="HSeparator" parent="Columns/Right/InfoPanel/InfoBody"]
+layout_mode = 2
+
+[node name="InfoChips" type="VBoxContainer" parent="Columns/Right/InfoPanel/InfoBody"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="PoolButton" type="Button" parent="Columns/Right/InfoPanel/InfoBody"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "查看能开出什么"
+
+[node name="RightSpacer" type="Control" parent="Columns/Right"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="UpgradeButton" type="Button" parent="Columns/Right"]
+layout_mode = 2
+text = "升级"
+
+[node name="RightMargin" type="Control" parent="Columns"]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+mouse_filter = 2
 
 [node name="Controller" type="Node" parent="."]
 script = ExtResource("2_ctrl")
+
+[node name="OperatorTooltipLayer" type="CanvasLayer" parent="."]
+layer = 14
+
+[node name="OperatorTooltip" type="PanelContainer" parent="OperatorTooltipLayer"]
+custom_minimum_size = Vector2(368, 0)
+visible = false
+theme_override_styles/panel = SubResource("hover_panel")
+
+[node name="Body" type="VBoxContainer" parent="OperatorTooltipLayer/OperatorTooltip"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TitleRow" type="HBoxContainer" parent="OperatorTooltipLayer/OperatorTooltip/Body"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="OperatorTitle" type="Label" parent="OperatorTooltipLayer/OperatorTooltip/Body/TitleRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.357, 0.612, 0.961, 1)
+theme_override_font_sizes/font_size = 20
+text = "干员"
+
+[node name="TitleSpacer" type="Control" parent="OperatorTooltipLayer/OperatorTooltip/Body/TitleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="OperatorLevel" type="Label" parent="OperatorTooltipLayer/OperatorTooltip/Body/TitleRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.596, 0.635, 0.702, 1)
+theme_override_font_sizes/font_size = 12
+text = "Lv.1 / Lv.5"
+vertical_alignment = 1
+
+[node name="StatusRow" type="HBoxContainer" parent="OperatorTooltipLayer/OperatorTooltip/Body"]
+layout_mode = 2
+
+[node name="OperatorStatus" type="Label" parent="OperatorTooltipLayer/OperatorTooltip/Body/StatusRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.31, 0.749, 0.416, 1)
+theme_override_font_sizes/font_size = 12
+text = "出战中"
+
+[node name="StatusSpacer" type="Control" parent="OperatorTooltipLayer/OperatorTooltip/Body/StatusRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="StatusHint" type="Label" parent="OperatorTooltipLayer/OperatorTooltip/Body/StatusRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.596, 0.635, 0.702, 1)
+theme_override_font_sizes/font_size = 10
+text = "悬停查看 · 点击按钮切换"
+
+[node name="HeadSep" type="HSeparator" parent="OperatorTooltipLayer/OperatorTooltip/Body"]
+layout_mode = 2
+
+[node name="Stats" type="VBoxContainer" parent="OperatorTooltipLayer/OperatorTooltip/Body"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RouteRow" type="HBoxContainer" parent="OperatorTooltipLayer/OperatorTooltip/Body/Stats"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RouteLabel" type="Label" parent="OperatorTooltipLayer/OperatorTooltip/Body/Stats/RouteRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.596, 0.635, 0.702, 1)
+theme_override_font_sizes/font_size = 12
+text = "路线"
+
+[node name="RouteSpacer" type="Control" parent="OperatorTooltipLayer/OperatorTooltip/Body/Stats/RouteRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="OperatorRoute" type="Label" parent="OperatorTooltipLayer/OperatorTooltip/Body/Stats/RouteRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "—"
+horizontal_alignment = 2
+
+[node name="BansBlock" type="VBoxContainer" parent="OperatorTooltipLayer/OperatorTooltip/Body/Stats"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="BansLabel" type="Label" parent="OperatorTooltipLayer/OperatorTooltip/Body/Stats/BansBlock"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.596, 0.635, 0.702, 1)
+theme_override_font_sizes/font_size = 12
+text = "排除目标"
+
+[node name="OperatorBans" type="Label" parent="OperatorTooltipLayer/OperatorTooltip/Body/Stats/BansBlock"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "无"
+autowrap_mode = 3
+
+[node name="EffectBlock" type="VBoxContainer" parent="OperatorTooltipLayer/OperatorTooltip/Body/Stats"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="EffectLabel" type="Label" parent="OperatorTooltipLayer/OperatorTooltip/Body/Stats/EffectBlock"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.596, 0.635, 0.702, 1)
+theme_override_font_sizes/font_size = 12
+text = "出战效果"
+
+[node name="OperatorEffect" type="Label" parent="OperatorTooltipLayer/OperatorTooltip/Body/Stats/EffectBlock"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.596, 0.635, 0.702, 1)
+theme_override_font_sizes/font_size = 12
+text = "—"
+autowrap_mode = 3
+
+[node name="Flavor" type="Label" parent="OperatorTooltipLayer/OperatorTooltip/Body"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.596, 0.635, 0.702, 1)
+theme_override_font_sizes/font_size = 10
+text = "出战时排除目标；撤回后排除清空，分布回到基础池。"
+autowrap_mode = 3
+
+[node name="HoverSpacer" type="Control" parent="OperatorTooltipLayer/OperatorTooltip/Body"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="HoverSep" type="HSeparator" parent="OperatorTooltipLayer/OperatorTooltip/Body"]
+layout_mode = 2
+
+[node name="OperatorToggle" type="Button" parent="OperatorTooltipLayer/OperatorTooltip/Body"]
+layout_mode = 2
+text = "出战 / 撤回"
 
 [node name="ResultOverlayLayer" type="CanvasLayer" parent="."]
 layer = 20
@@ -366,7 +516,7 @@ theme_override_constants/separation = 10
 [node name="Title" type="Label" parent="PoolOverlayLayer/PoolOverlay/Frame/Body"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 26
-text = "池子数据"
+text = "能开出什么"
 
 [node name="Note" type="Label" parent="PoolOverlayLayer/PoolOverlay/Frame/Body"]
 layout_mode = 2
@@ -394,37 +544,27 @@ layout_mode = 2
 theme_override_constants/separation = 12
 
 [node name="H1" type="Label" parent="PoolOverlayLayer/PoolOverlay/Frame/Body/Head"]
-custom_minimum_size = Vector2(260, 0)
+custom_minimum_size = Vector2(420, 0)
 layout_mode = 2
+size_flags_horizontal = 3
 text = "物品"
 
 [node name="H2" type="Label" parent="PoolOverlayLayer/PoolOverlay/Frame/Body/Head"]
-custom_minimum_size = Vector2(160, 0)
-layout_mode = 2
-text = "状态"
-
-[node name="H3" type="Label" parent="PoolOverlayLayer/PoolOverlay/Frame/Body/Head"]
-custom_minimum_size = Vector2(90, 0)
-layout_mode = 2
-text = "权重(bp)"
-horizontal_alignment = 2
-
-[node name="H4" type="Label" parent="PoolOverlayLayer/PoolOverlay/Frame/Body/Head"]
-custom_minimum_size = Vector2(90, 0)
+custom_minimum_size = Vector2(110, 0)
 layout_mode = 2
 text = "概率"
 horizontal_alignment = 2
 
-[node name="H6" type="Label" parent="PoolOverlayLayer/PoolOverlay/Frame/Body/Head"]
-custom_minimum_size = Vector2(90, 0)
+[node name="H3" type="Label" parent="PoolOverlayLayer/PoolOverlay/Frame/Body/Head"]
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
-text = "价值(金币)"
+text = "价值（金币）"
 horizontal_alignment = 2
 
-[node name="HSpacer" type="Control" parent="PoolOverlayLayer/PoolOverlay/Frame/Body/Head"]
+[node name="H4" type="Label" parent="PoolOverlayLayer/PoolOverlay/Frame/Body/Head"]
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
+text = "状态"
 
 [node name="Scroll" type="ScrollContainer" parent="PoolOverlayLayer/PoolOverlay/Frame/Body"]
 layout_mode = 2
@@ -441,3 +581,16 @@ layout_mode = 2
 [node name="CloseButton" type="Button" parent="PoolOverlayLayer/PoolOverlay/Frame/Body"]
 layout_mode = 2
 text = "关闭"
+
+[node name="ConfirmOverlayLayer" type="CanvasLayer" parent="."]
+layer = 15
+
+[node name="ConfirmOverlay" type="Control" parent="ConfirmOverlayLayer"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("5_confirm")

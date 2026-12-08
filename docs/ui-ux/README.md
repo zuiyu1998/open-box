@@ -60,6 +60,10 @@ docs/ui-ux/
 | `11-flow/design-demos/thumbs.png` | 六个方向候选总览 | 拟定 | 上排三张已出完整版（1 / 3 / 5），下排三张为备选（2 / 4 / 6），未做完整版 |
 | `11-flow/design-demos/directions.md` | 六张方向卡 + spec | 拟定 | 方向来源、借的规则、主角素材、骨架、胆量与"form 来自内容"的说明 |
 | `11-flow/design-demos/polish-log.md` | 打磨记录 | 拟定 | 每轮看到的最伤三处与修法；已知降级（lint 跳过、参照未联网核实） |
+| `08-ui-panels/ui-style-systems-v1.md` | 12 种常见 UI/UX 风格 · 设计元素方案 | 拟定 | 色彩 / 字体 / 间距 / 形状 / 动效 token，横向对比 + open-box 三套组合（战术 HUD / 收藏室 / 霓虹点缀）；落地仍以 `08-ui-panels.md` 为准 |
+| `08-ui-panels/style-board-tactical-hud-v1.png` | 方案 A · 战术 HUD 视觉板 | 拟定 | 1800×1000 设计板：色板 / 字体 / 形状 / 许愿机片段 / 按钮五态 / 品质与进度 |
+| `08-ui-panels/style-board-collection-room-v1.png` | 方案 B · 收藏室视觉板 | 拟定 | 纸张 + 双线版框 + 宋体标题 + 品质卡 + 印章；仓库/干员"档案模式" |
+| `08-ui-panels/style-board-neon-wish-v1.png` | 方案 C · 霓虹点缀视觉板 | 拟定 | 只做奖励层：霓虹边框 / 切角 / 发光总价，整站仍用 A |
 
 **状态取值**：`拟定`（讨论中）/ `已采用`（已改进代码与 08）/ `已废弃`（保留供回看）。
 

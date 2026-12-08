@@ -55,6 +55,7 @@ const TAB_FONT_SIZE := GameTabs.FONT_SIZE
 func _ready() -> void:
 	if state == null:
 		state = GameSession.state
+	_setup_background()
 	_setup_menu_overlay()
 	_ensure_tabs()
 	# ★ v0.69：订阅"余额变了"——顶栏不必等切 tab（市场买入 / 公司买盒 / 开盒扣原石都即时反映）。
@@ -75,6 +76,25 @@ func _ready() -> void:
 	call_deferred("_style_tabs")
 	call_deferred("_queue_fix_page_offset")
 	refresh()
+
+
+## ★ v0.91：游戏场景的**背景色**（用户裁决：明亮的蓝色）。
+##
+## 为什么还要清掉 `TabContainer` 的 panel：Godot 默认主题给 TabContainer 一个**不透明**的
+## 深色面板，它铺满整个场景，会把背景完全盖住。换成 `StyleBoxEmpty` 后，页面区域透出蓝底；
+## 顶栏 / tab 条 / 各页自己的深色控件保持不变。
+func _setup_background() -> void:
+	var bg := get_node_or_null("Background") as ColorRect
+	if bg == null:
+		bg = ColorRect.new()
+		bg.name = "Background"
+		add_child(bg)
+	bg.color = UiTokens.SCENE_BG
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	move_child(bg, 0)                      # 第一个孩子 = 画在最底层
+	if _tabs != null:
+		_tabs.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 
 
 ## ★ v0.43：**加大 tab 头**。

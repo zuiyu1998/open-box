@@ -33,6 +33,10 @@ func _ready() -> void:
 	view.box_button_clicked.connect(_on_box_button_clicked)
 	view.box_chosen.connect(_on_box_chosen)
 	view.box_changed.connect(refresh)
+	# ★ v0.90：确认浮层与"回看上次结果"
+	view.confirm_accepted.connect(_on_confirm_accepted)
+	view.confirm_cancelled.connect(_on_confirm_cancelled)
+	view.last_result_requested.connect(_on_last_result)
 	# ★ v0.52c：**池子一变就重算**——浮层开着的时候也必须跟着变（不是"打开即最新"，而是"始终保持最新"）。
 	#   订阅 `PoolService.bus.pool_changed`（唯一写入方在每次写入后发出），
 	#   用**对象方法**（不是 lambda）连接 ⇒ 节点被释放时 Godot 会自动断开，不会留下悬空回调。
@@ -72,7 +76,36 @@ func _on_upgrade() -> void:
 	refresh()
 
 
+## ★ v0.90：待确认的动作（开盒 / 镶嵌）。确认浮层只发信号，真正落地在这里。
+var _pending_action: Dictionary = {}
+
+
+## 开盒入口。★ v0.90：
+##   · 普通单开不打断；
+##   · **这一下会把盒子开完（含"只剩 1 次"）⇒ 先确认**——盒子会被摧毁、已镶模块一并消失。
 func _on_open(times: int) -> void:
+	var snap := model.snapshot(view.selected_index)
+	var remaining := int(snap.get("open_remaining", 0))
+	var max_open := int(snap.get("open_max", remaining))
+	var want := remaining if times <= 0 else mini(times, remaining)
+	want = mini(want, max_open)
+	if want <= 0:
+		refresh()
+		return
+	if want >= remaining:
+		var danger := remaining <= 1
+		var msg := ""
+		if danger:
+			msg = "这是这个盒子的最后 1 次开启。\n\n开启后盒子会被摧毁，已镶的模块也会一并消失。"
+		else:
+			msg = "将把剩余 %d 次全部开完。\n\n盒子会被摧毁，已镶的模块也会一并消失。" % remaining
+		_pending_action = {"kind": "open", "times": want}
+		view.show_confirm("开启盲盒", msg, "确认开启", danger)
+		return
+	_do_open(want)
+
+
+func _do_open(times: int) -> void:
 	model.open(times, view.selected_index)
 	refresh()
 	# ★ v0.70：**结果改用浮层**（版面里不再有"生成物品"段）
@@ -88,6 +121,41 @@ func _on_open(times: int) -> void:
 		)
 
 
+## 确认浮层的「确认」：按待办动作落地。
+func _on_confirm_accepted() -> void:
+	var act := _pending_action
+	_pending_action = {}
+	view.hide_confirm()
+	match String(act.get("kind", "")):
+		"open":
+			_do_open(int(act.get("times", 1)))
+		"socket":
+			model.socket_module_into(
+				view.selected_index,
+				int(act.get("slot", 0)),
+				StringName(act.get("module_id", "")),
+			)
+			refresh()
+
+
+func _on_confirm_cancelled() -> void:
+	_pending_action = {}
+	view.hide_confirm()
+
+
+## ★ v0.90：回看上一次开盒结果（结果浮层关掉之后仍然能看到）。
+func _on_last_result() -> void:
+	if not model.has_last_result():
+		return
+	var snap := model.snapshot(view.selected_index)
+	view.show_result_overlay(
+		model.open_blocks, model.open_note, model.open_foot,
+		model.open_total_value,
+		snap.get("operator", {}) as Dictionary,
+		model.open_summary,
+	)
+
+
 var _pending_slot: int = -1          # ★ v0.78：刚才点的那个空位
 
 
@@ -95,7 +163,7 @@ var _pending_slot: int = -1          # ★ v0.78：刚才点的那个空位
 ## ★ v0.79：点图标 ⇒ 列仓库里的盲盒
 func _on_box_button_clicked() -> void:
 	var items: Array = model.snapshot(view.selected_index).get("box_items", [])
-	view.show_box_overlay(items, "共 %d 个盲盒（点击切换）" % items.size())
+	view.show_box_overlay(items, "共 %d 个盲盒（点击切换；红色 = 现在开不了）" % items.size())
 
 
 func _on_box_chosen(index: int) -> void:
@@ -110,17 +178,36 @@ func _on_slot_clicked(slot: int) -> void:
 	if opts.is_empty():
 		view.show_module_overlay([], "位 %d：仓库里没有可用模块" % (slot + 1))
 		return
-	view.show_module_overlay(opts, "位 %d：选择要镶入的模块（会消耗一件实物）" % (slot + 1))
+	view.show_module_overlay(opts, "位 %d：选择要镶入的模块（消耗 1 件实物 + 该盒 1 次寿命）" % (slot + 1))
 
 
-## 浮层里选了模块 ⇒ 镶进刚才那个位子。
+## 浮层里选了模块 ⇒ **先确认再镶**（不可逆：花金币 + 消耗实物 + 扣 1 次寿命 + 永久锁定）。
 func _on_module_picked(module_id: StringName) -> void:
 	if _pending_slot < 0:
 		return
-	model.socket_module_into(view.selected_index, _pending_slot, module_id)
+	var opts: Array = model.socketable_modules(view.selected_index, model.boxes())
+	var picked: Dictionary = {}
+	for o in opts:
+		if StringName(o.get("module_id", "")) == module_id:
+			picked = o
+			break
+	if picked.is_empty():
+		return
+	var snap := model.snapshot(view.selected_index)
+	var uses := int(snap.get("open_remaining", 0))
+	var msg := "位 %d ← %s\n\n效果：%s\n\n消耗：%d 金币 + 1 件实物 + 该盒 1 次寿命。\n镶嵌后永久锁定，不能取下。" % [
+		_pending_slot + 1,
+		String(picked.get("name", "")),
+		String(picked.get("effect", "")),
+		int(picked.get("cost", 0)),
+	]
+	var danger := uses <= 1
+	if danger:
+		msg += "\n\n⚠ 该盒只剩 1 次寿命：这次镶嵌会摧毁此盒（已镶模块一并消失）。"
+	_pending_action = {"kind": "socket", "slot": _pending_slot, "module_id": String(module_id)}
 	_pending_slot = -1
 	view.hide_module_overlay()
-	refresh()
+	view.show_confirm("镶嵌模块", msg, "确认镶嵌", danger)
 
 
 func _on_pool_data() -> void:
